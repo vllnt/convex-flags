@@ -4,17 +4,57 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-11-28
 
-## [0.1.1] - Unreleased
+### Added
+
+- The package ships `docs/API.md`, `CHANGELOG.md` and `llms.txt`, so the docs in
+  `node_modules/@vllnt/convex-flags/` match the installed version (`llms.txt` links to them with
+  relative paths).
+
+### Changed
+
+- **Breaking:** `define` now rejects a key with a non-ASCII or control character (anything outside
+  printable ASCII, `0x20` to `0x7E`), a leading `$`, or more than 1024 characters, with
+  `ConvexError({ code: "INVALID_ARGUMENT" })`. `all` returns a record keyed by flag key and Convex
+  rejects such field names, so one stored key of this kind made every `all` and `useFlags` call
+  fail, for all flags. A leading `_` is still accepted. What to do: rename such keys in your code;
+  to clean up keys stored earlier, call `list`, filter the keys with the same rule and `remove` each
+  one. Every call except `define` (and the `all` query, which such keys break) still accepts them:
+  `get`, `evaluate`, `list`, `update`, `enable`, `disable`, `archive`, `restore`, `setOverride`,
+  `clearOverride` and `remove`. `define` the flag under a valid key first to keep it; `remove` also
+  deletes that key's overrides, so re-create the ones you need under the new key. See README
+  "Limits and gotchas" and the cleanup example under "Common tasks".
+- **Breaking:** management mutations except `remove` reject an empty flag `key`, and
+  `setOverride` / `clearOverride` an empty `subjectRef`, with `INVALID_ARGUMENT`; `define` and
+  `update` reject rollout weights (flag-level and rule-level) that are `NaN`, infinite or negative
+  with `INVALID_ARGUMENT`. In 0.1.0 these calls were accepted: empty keys and subject refs were
+  stored as-is, and invalid weights were silently ignored (`NaN`, negative) or skewed bucketing
+  (`Infinity`). What to do: pass a non-empty `key` and `subjectRef`, and weights that are finite
+  and `>= 0` (`0` turns a split off). Rows stored earlier: a flag with an empty key is still served
+  by `get`, `evaluate`, `list` and `all`, and can be deleted with `remove("")`, which also deletes
+  its overrides; every other management call on it throws `INVALID_ARGUMENT`. An override with an
+  empty `subjectRef` still applies when the context's `subjectRef` is `""`; `setOverride` and
+  `clearOverride` cannot reach it, and `remove` of its flag deletes it.
+- **Breaking:** rollouts with any non-whole-number weight are re-bucketed (see Fixed), so some
+  subjects get a different value after upgrading; rollouts whose weights are all whole numbers are
+  unaffected. What to do: nothing, unless a subject must keep its value; then pin it with
+  `setOverride` before upgrading.
+- `engines.node` is now `>=20` (was `>=18`). No `convex` release in the `^1.45.0` peer range
+  supports Node 18 (`convex` 1.45 to 1.48 need Node 20, 1.49 and later Node 22). The `convex` peer
+  range is unchanged (`^1.45.0`).
+- Management mutations (`define`, `update`, `enable`, `disable`, `archive`, `restore`,
+  `setOverride`) skip the write when nothing changed, so idempotent re-defines no longer bump
+  `updatedAt` or re-run every `evaluate`/`all` subscription.
+- Docs: README rewritten in a fixed, agent-first order (when to use, install, quick start, an API
+  table linking every export and `Flags` method to `docs/API.md`, common tasks, every error code
+  with its fix, limits and gotchas, compatibility, how to use `/test` in a consuming app);
+  `docs/API.md` has one heading per export and documents every entry point, evaluation order and
+  error code; a shorter `package.json` description and more keywords, and the homepage is now
+  `oss.vllnt.com/packages/convex-flags`.
 
 ### Fixed
 
-- The published tarball no longer includes the React and status test files.
-- Management mutations reject an empty flag `key`, and `setOverride` / `clearOverride` an empty
-  `subjectRef`, with `ConvexError({ code: "INVALID_ARGUMENT" })`.
-- `define` and `update` reject rollout weights (flag-level and rule-level) that are `NaN`,
-  infinite or negative with `INVALID_ARGUMENT`; previously they were silently ignored or skewed
-  bucketing.
 - Rollouts with a non-whole-number weight now split subjects by their weights. In 0.1.0 some of
   these weights bucketed unevenly: weights summing to 1 (such as `0.5` / `0.5`) sent every subject
   to the first split, other sets were skewed (`1.5` / `1.5` served about 67% / 33%), and a split
@@ -22,43 +62,13 @@ All notable changes to this project are documented here. The format is based on
   rollouts are re-bucketed once on upgrade, so some of their subjects change value. Rollouts whose
   weights are all whole numbers, and rows stored with an `Infinity` weight before weights were
   validated, bucket exactly as before.
-
-### Changed
-
-- Management mutations (`define`, `update`, `enable`, `disable`, `archive`, `restore`,
-  `setOverride`) skip the write when nothing changed, so idempotent re-defines no longer bump
-  `updatedAt` or re-run every `evaluate`/`all` subscription.
-- Upgrade dev tooling (vitest 5.1.1, vite 8.3, convex 1.51, convex-test 0.0.73, prettier 3.10,
-  jsdom 31, `@vllnt/typescript` 3 with `exactOptionalPropertyTypes` kept off), and override the
-  vulnerable transitive `handlebars`, `deepmerge-ts` and `minimatch` releases.
-- Adopt pnpm 10 with a release-age gate; releases are published only from CI with npm trusted
-  publishing and provenance.
-- Document the component error codes and how to use `/test` in a consuming app.
-- The package now ships `docs/API.md`, `CHANGELOG.md` and `llms.txt`, so the docs in
-  `node_modules/@vllnt/convex-flags/` match the installed version. `llms.txt` links to these
-  files with relative paths, and a `test:package` CI check fails when a required file is missing
-  from the tarball or a contributor-only file is included.
-- `docs/API.md` lists every entry point and its exports, the `./react` option and ref types, and
-  how a rollout that cannot bucket inside a matched rule falls back to the flag value.
-- Canary builds publish on every qualifying push to `main` (dist-tag `canary` only, never
-  `latest`), including docs-only changes to the shipped files.
-- `engines.node` is now `>=20`, matching what `convex` itself requires (no `convex` version in
-  the peer range supports Node 18).
-- README rewritten in a fixed, agent-first order (when to use, install, quick start, an API table
-  linking every export and `Flags` method to `docs/API.md`, common tasks, every error code with its
-  fix, limits and gotchas, compatibility), with one `docs/API.md` heading per export, a
-  "When to use" section and the errors link in `llms.txt`, and a shorter `package.json`
-  description and keywords; `pnpm test:package` now installs the packed tarball in a temporary app,
-  checks this docs contract (`scripts/check-documentation.mjs`), type-checks the README examples
-  against convex 1.45.0 and React 18 and runs the README test example.
+- The published tarball no longer includes the test files `src/react/index.test.ts` and
+  `src/status-backward-compat.test.ts`, which 0.1.0 shipped.
 
 ### Internal
 
-- CI cancels only superseded pull-request runs (runs on `main` always finish), installs pnpm
-  through Corepack with a pinned `packageManager` hash instead of an outside setup action, and
-  `pnpm test:package` runs its type checks in parallel. Unused or replaceable dev dependencies
-  are dropped (`prettier`, `@testing-library/react`, `jsdom`), and there is no update bot:
-  dependency updates are a manual pass under the 7-day release-age rule.
+- Tooling, CI and release updates (pnpm 10 with a 7-day release-age gate, CI-only publishing with
+  provenance, a canary on every push to `main`).
 
 ## [0.1.0] - 2026-09-01
 

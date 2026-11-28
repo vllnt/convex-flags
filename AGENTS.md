@@ -131,7 +131,7 @@ Use `pnpm build:codegen` (or `npx convex dev --once`) to regenerate the checked-
 - `define` fully replaces a definition; `update` patches only the supplied fields. `enable`/`disable`
   are boolean convenience (set the value to `true`/`false`) — multivariate flags use `define`/`update`.
 - No bare `v.any()` in component code; the engine in `shared.ts` stays pure.
-- Errors are code-tagged: missing flags throw `FLAG_NOT_FOUND`; empty keys/refs and invalid rollout weights throw `ConvexError` `INVALID_ARGUMENT`.
+- Errors are code-tagged: missing flags throw `FLAG_NOT_FOUND`; empty keys (except in `remove`, for cleanup) and refs, invalid rollout weights and `define` keys that `all` cannot return (over 1024 chars, leading `$`, outside printable ASCII) throw `ConvexError` `INVALID_ARGUMENT`.
 
 ## Docs sync
 

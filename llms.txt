@@ -19,13 +19,16 @@ caller `default` (reason `default`) or `false` (reason `unknown`) and never
 throws. `update`, `enable`, `disable`, `archive`, `restore`, `remove` and
 `setOverride` throw a plain `Error` whose message contains `FLAG_NOT_FOUND` for
 a key that does not exist (`define` creates it, `clearOverride` does nothing);
-empty keys or subject refs and `NaN`, infinite or negative weights throw
-`ConvexError` with `data.code` `INVALID_ARGUMENT`. `all` returns a record keyed
-by flag key, so it fails while any key starts with `$` or `_`, has a character
-outside printable ASCII or exceeds 1024 characters, and (Convex's documented
-1024-fields-per-object limit) when there are more than 1024 flags; use printable
-ASCII keys of at most 1024 characters not starting with `$` or `_`, and
-`evaluate` per key for larger sets. React hooks `useFlag` and
+empty keys (except in `remove`, which deletes a flag stored with key `""`)
+or subject refs, `NaN`, infinite or negative weights, and (in
+`define` only) keys longer than 1024 characters, starting with `$` or with a
+character outside printable ASCII throw `ConvexError` with `data.code`
+`INVALID_ARGUMENT`. `all` returns a record keyed by flag key, so such a key,
+if stored before 0.2.0, makes every `all` call fail: find it with `list` and
+delete it with `remove`, which still accept it. A leading `_` is accepted but
+best avoided. `all` also fails (Convex's documented 1024-fields-per-object
+limit) when there are more than 1024 flags; use `evaluate` per key for larger
+sets. React hooks `useFlag` and
 `useFlags` take the host's own public queries. The host owns auth and the
 meaning of keys, subjects and attributes.
 

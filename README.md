@@ -357,6 +357,38 @@ export const flagKeys = internalQuery({
 });
 ```
 
+Find and remove flag keys stored before 0.2.0 that `define` now rejects. They
+make every `all` and `useFlags` call fail; `list` and `remove` still accept
+them. To keep such a flag, read it with `get` and `define` it under a valid key
+before you remove the old one. `remove` also deletes the old key's overrides, so
+re-create the ones you need under the new key:
+
+```ts
+// convex/cleanup.ts
+import { v } from "convex/values";
+
+import { internalMutation } from "./_generated/server";
+import { flags } from "./flags";
+
+/** Keys `define` rejects: more than 1024 characters, a leading `$`, or a
+ * character outside printable ASCII. */
+function unusableKey(key: string): boolean {
+  return key.length > 1024 || key.startsWith("$") || !/^[\x20-\x7e]*$/.test(key);
+}
+
+export const removeUnusableKeys = internalMutation({
+  args: {},
+  returns: v.array(v.string()),
+  handler: async (ctx) => {
+    const keys = (await flags.list(ctx))
+      .map((flag) => flag.key)
+      .filter(unusableKey);
+    for (const key of keys) await flags.remove(ctx, key);
+    return keys;
+  },
+});
+```
+
 Mount the component twice for two separate sets of flags. Each named mount has
 its own tables:
 
@@ -389,7 +421,7 @@ Management methods throw these errors from the component. Reads (`get`, `list`,
 | Code               | Message                                                                                                    | Cause                                                                                                                                                                                                   | Fix                                                                         |
 | ------------------ | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
 | `FLAG_NOT_FOUND`   | contains `FLAG_NOT_FOUND` (a plain `Error`)                                                                | `update`, `enable`, `disable`, `archive`, `restore`, `remove` or `setOverride` got a key that was never defined, or was removed                                                                         | Call `define` first, or check with `get(ctx, key)`; keys are case-sensitive |
-| `INVALID_ARGUMENT` | `key must be non-empty`, `subjectRef must be non-empty`, `rollout weights must be finite and non-negative` | A management method got an empty `key`; `setOverride` / `clearOverride` got an empty `subjectRef`; `define` / `update` got a split weight that is `NaN`, infinite or negative (flag-level or in a rule) | Pass non-empty strings; use weights `>= 0` (a `0` weight turns a split off) |
+| `INVALID_ARGUMENT` | `key must be non-empty`, `subjectRef must be non-empty`, `rollout weights must be finite and non-negative`, `key must be at most 1024 characters`, `key must not start with '$'`, `key must contain only printable ASCII characters` | A management method other than `remove` got an empty `key`; `setOverride` / `clearOverride` got an empty `subjectRef`; `define` / `update` got a split weight that is `NaN`, infinite or negative (flag-level or in a rule); `define` got a new key that `all` cannot return (more than 1024 characters, a leading `$`, or a character outside printable ASCII such as `é`, a tab or a control character) | Pass non-empty strings; use weights `>= 0` (a `0` weight turns a split off); use printable ASCII keys of at most 1024 characters that do not start with `$` |
 
 `INVALID_ARGUMENT` is a `ConvexError` whose `data` is `{ code, message }`: read
 `error.data.code`. `FLAG_NOT_FOUND` is a plain `Error` whose message contains
@@ -445,16 +477,20 @@ client must see it. Arguments of the wrong type (for example an object as
   queries do not re-run.
 - `clearOverride` on a missing override or flag does nothing. `remove` deletes
   the flag's overrides too.
-- `all` (and so `useFlags`) returns a record keyed by flag key, and Convex
-  rejects record keys that start with `$` or `_`, contain a character outside
-  printable ASCII (such as `é` or a tab), or are longer than 1024 characters.
-  `define` accepts such a key, and `get` and `evaluate` serve it, but every
-  `all` call then fails while that flag exists, for all flags. Example:
-  `Field name café has invalid character 'é': Field names can only contain non-control ASCII characters`.
-  The `$`, non-ASCII, control-character and length cases were reproduced in
-  `convex-test`; the `_` rule is Convex's documented record-key rule and was not
-  reproduced there. Use printable ASCII keys of at most 1024 characters that do
-  not start with `$` or `_`.
+- Every management call rejects an empty key except `remove`: 0.1.0 stored
+  flags with key `""`, and `remove(ctx, "")` deletes such a flag and its
+  overrides (or throws `FLAG_NOT_FOUND` when there is none). `get`, `evaluate`,
+  `list` and `all` still serve it until then.
+- Flag keys: `define` accepts printable ASCII keys (`0x20` to `0x7E`, spaces
+  and symbols included) of at most 1024 characters that do not start with `$`,
+  and throws `INVALID_ARGUMENT` for any other key. These are Convex's rules for
+  an object field name, and `all` (so `useFlags`) returns a record keyed by flag
+  key: one such key made every `all` call fail, for all flags. A leading `_` is
+  accepted and `all` returns it, but Convex documents record keys as not
+  starting with `_`, so avoid it in new keys. Only `define` checks this: `get`,
+  `evaluate`, `list`, `update`, `setOverride`, `clearOverride` and `remove`
+  still accept a key stored before 0.2.0, so you can find and remove it (see
+  Common tasks).
 - `all` returns one field per flag, and Convex limits an object to 1024 fields,
   so with more than 1024 flags `all` and `useFlags` fail (Convex's documented
   limit, not tested here). Use `evaluate` per key for larger sets. `list` and
@@ -543,8 +579,8 @@ example and the `docs/API.md` signatures of `register`, `useFlag` and
 - Its `flags` and `overrides` tables are reachable only through the component's
   functions, and it never reads host tables.
 - Flag keys, subject refs and attribute names are opaque strings. On writes the
-  component rejects only empty keys and subject refs; it does not check a key's
-  characters or length (see Limits and gotchas for keys that break `all`).
+  component rejects empty keys (except in `remove`, for cleanup) and subject
+  refs, and `define` rejects keys that `all` cannot return (see Limits and gotchas); it never interprets them.
 
 Report vulnerabilities as described in
 [SECURITY.md](https://github.com/vllnt/convex-flags/blob/main/SECURITY.md).

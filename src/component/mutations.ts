@@ -28,6 +28,26 @@ function assertNonEmpty(fields: Record<string, string>): void {
   }
 }
 
+/** Longest flag key `all` can return: Convex's object field-name limit. */
+const MAX_KEY_LENGTH = 1024;
+
+/** Reject a new flag key that Convex cannot use as a field name. `all` returns
+ * a record keyed by flag key, so one such key would make every `all` call (and
+ * `useFlags`) fail. Mirrors Convex's field-name check: at most 1024 characters,
+ * no leading `$`, printable ASCII (0x20-0x7E) only. A leading `_` is accepted
+ * by that check and is allowed. */
+function assertValidKey(key: string): void {
+  if (key.length > MAX_KEY_LENGTH) {
+    invalidArgument(`key must be at most ${MAX_KEY_LENGTH} characters`);
+  }
+  if (key.startsWith("$")) {
+    invalidArgument("key must not start with '$'");
+  }
+  if (!/^[\x20-\x7e]*$/.test(key)) {
+    invalidArgument("key must contain only printable ASCII characters");
+  }
+}
+
 /** Reject rollout weights that cannot bucket: NaN, infinite, or negative. Zero
  * is allowed (it excludes a split). */
 function assertRollouts(
@@ -106,6 +126,7 @@ export const define = mutation({
   returns: v.id("flags"),
   handler: async (ctx, args) => {
     assertNonEmpty({ key: args.key });
+    assertValidKey(args.key);
     assertRollouts([args.rollout], args.rules);
     const now = Date.now();
     const existing = await findByKey(ctx, args.key);
@@ -235,12 +256,13 @@ export const restore = mutation({
   },
 });
 
-/** Permanently delete a flag and any per-subject overrides it owns. */
+/** Permanently delete a flag and any per-subject overrides it owns. An empty
+ * key is accepted (unlike every other mutation) so a row stored with key `""`
+ * before keys were validated can still be deleted. */
 export const remove = mutation({
   args: { key: v.string() },
   returns: v.null(),
   handler: async (ctx, args) => {
-    assertNonEmpty({ key: args.key });
     const flag = await findByKey(ctx, args.key);
     if (flag === null) {
       flagNotFound();
