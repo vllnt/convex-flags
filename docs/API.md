@@ -18,8 +18,8 @@ installed version.
 `boolean | string | number` ([`VariantValue`](#variantvalue)): a boolean flag is
 the two-variant case, string and number flags are multivariate. Flag keys and
 subject refs are opaque host strings. On writes the component rejects empty
-ones, and [`define`](#define) also rejects keys that [`all`](#all) cannot
-return.
+ones (except [`remove`](#remove), which accepts an empty key for cleanup), and
+[`define`](#define) also rejects keys that [`all`](#all) cannot return.
 
 Flag keys: `all` returns a record keyed by flag key, and Convex rejects an
 object field name that is longer than 1024 characters, starts with `$`, or
@@ -131,7 +131,10 @@ remove(ctx, key: string): Promise<null>
 ```
 
 Permanently deletes a flag and all of its per-subject overrides. Throws
-`FLAG_NOT_FOUND`.
+`FLAG_NOT_FOUND` when no flag has that key. Unlike every other mutation it
+accepts an empty key, so `remove(ctx, "")` deletes a flag that 0.1.0 stored with
+key `""`, and its overrides. It also accepts the keys `define` rejects since
+0.2.0 (see [Entry points](#entry-points)).
 
 ### `setOverride`
 
@@ -471,7 +474,7 @@ See [Rollouts](#rollouts).
 | Code               | Thrown by                                                                                 | Condition                                                                                                    | Message                                                                                                    |
 | ------------------ | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
 | `FLAG_NOT_FOUND`   | `update`, `enable`, `disable`, `archive`, `restore`, `remove`, `setOverride`              | The flag key does not exist                                                                                  | contains `FLAG_NOT_FOUND`                                                                                  |
-| `INVALID_ARGUMENT` | every mutation (`key`); `setOverride`, `clearOverride` (`subjectRef`); `define`, `update` (weights); `define` (key rules) | `key` or `subjectRef` is empty; a rollout weight (flag-level or in a rule) is `NaN`, infinite or negative; a `define` key is longer than 1024 characters, starts with `$` or has a character outside printable ASCII | `key must be non-empty`, `subjectRef must be non-empty`, `rollout weights must be finite and non-negative`, `key must be at most 1024 characters`, `key must not start with '$'`, `key must contain only printable ASCII characters` |
+| `INVALID_ARGUMENT` | every mutation except `remove` (`key`); `setOverride`, `clearOverride` (`subjectRef`); `define`, `update` (weights); `define` (key rules) | `key` or `subjectRef` is empty; a rollout weight (flag-level or in a rule) is `NaN`, infinite or negative; a `define` key is longer than 1024 characters, starts with `$` or has a character outside printable ASCII | `key must be non-empty`, `subjectRef must be non-empty`, `rollout weights must be finite and non-negative`, `key must be at most 1024 characters`, `key must not start with '$'`, `key must contain only printable ASCII characters` |
 
 `FLAG_NOT_FOUND` is a plain JavaScript `Error("FLAG_NOT_FOUND")`, not a
 structured `ConvexError` payload. `INVALID_ARGUMENT` is a `ConvexError` whose

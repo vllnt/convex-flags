@@ -421,7 +421,7 @@ Management methods throw these errors from the component. Reads (`get`, `list`,
 | Code               | Message                                                                                                    | Cause                                                                                                                                                                                                   | Fix                                                                         |
 | ------------------ | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
 | `FLAG_NOT_FOUND`   | contains `FLAG_NOT_FOUND` (a plain `Error`)                                                                | `update`, `enable`, `disable`, `archive`, `restore`, `remove` or `setOverride` got a key that was never defined, or was removed                                                                         | Call `define` first, or check with `get(ctx, key)`; keys are case-sensitive |
-| `INVALID_ARGUMENT` | `key must be non-empty`, `subjectRef must be non-empty`, `rollout weights must be finite and non-negative`, `key must be at most 1024 characters`, `key must not start with '$'`, `key must contain only printable ASCII characters` | A management method got an empty `key`; `setOverride` / `clearOverride` got an empty `subjectRef`; `define` / `update` got a split weight that is `NaN`, infinite or negative (flag-level or in a rule); `define` got a new key that `all` cannot return (more than 1024 characters, a leading `$`, or a character outside printable ASCII such as `é`, a tab or a control character) | Pass non-empty strings; use weights `>= 0` (a `0` weight turns a split off); use printable ASCII keys of at most 1024 characters that do not start with `$` |
+| `INVALID_ARGUMENT` | `key must be non-empty`, `subjectRef must be non-empty`, `rollout weights must be finite and non-negative`, `key must be at most 1024 characters`, `key must not start with '$'`, `key must contain only printable ASCII characters` | A management method other than `remove` got an empty `key`; `setOverride` / `clearOverride` got an empty `subjectRef`; `define` / `update` got a split weight that is `NaN`, infinite or negative (flag-level or in a rule); `define` got a new key that `all` cannot return (more than 1024 characters, a leading `$`, or a character outside printable ASCII such as `é`, a tab or a control character) | Pass non-empty strings; use weights `>= 0` (a `0` weight turns a split off); use printable ASCII keys of at most 1024 characters that do not start with `$` |
 
 `INVALID_ARGUMENT` is a `ConvexError` whose `data` is `{ code, message }`: read
 `error.data.code`. `FLAG_NOT_FOUND` is a plain `Error` whose message contains
@@ -477,6 +477,10 @@ client must see it. Arguments of the wrong type (for example an object as
   queries do not re-run.
 - `clearOverride` on a missing override or flag does nothing. `remove` deletes
   the flag's overrides too.
+- Every management call rejects an empty key except `remove`: 0.1.0 stored
+  flags with key `""`, and `remove(ctx, "")` deletes such a flag and its
+  overrides (or throws `FLAG_NOT_FOUND` when there is none). `get`, `evaluate`,
+  `list` and `all` still serve it until then.
 - Flag keys: `define` accepts printable ASCII keys (`0x20` to `0x7E`, spaces
   and symbols included) of at most 1024 characters that do not start with `$`,
   and throws `INVALID_ARGUMENT` for any other key. These are Convex's rules for
@@ -575,8 +579,8 @@ example and the `docs/API.md` signatures of `register`, `useFlag` and
 - Its `flags` and `overrides` tables are reachable only through the component's
   functions, and it never reads host tables.
 - Flag keys, subject refs and attribute names are opaque strings. On writes the
-  component rejects empty keys and subject refs, and `define` rejects keys that
-  `all` cannot return (see Limits and gotchas); it never interprets them.
+  component rejects empty keys (except in `remove`, for cleanup) and subject
+  refs, and `define` rejects keys that `all` cannot return (see Limits and gotchas); it never interprets them.
 
 Report vulnerabilities as described in
 [SECURITY.md](https://github.com/vllnt/convex-flags/blob/main/SECURITY.md).

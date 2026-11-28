@@ -25,17 +25,17 @@ All notable changes to this project are documented here. The format is based on
   `clearOverride` and `remove`. `define` the flag under a valid key first to keep it; `remove` also
   deletes that key's overrides, so re-create the ones you need under the new key. See README
   "Limits and gotchas" and the cleanup example under "Common tasks".
-- **Breaking:** management mutations reject an empty flag `key`, and `setOverride` /
-  `clearOverride` an empty `subjectRef`, with `INVALID_ARGUMENT`; `define` and `update` reject
-  rollout weights (flag-level and rule-level) that are `NaN`, infinite or negative with
-  `INVALID_ARGUMENT`. In 0.1.0 these calls were accepted: empty keys and subject refs were stored
-  as-is, and invalid weights were silently ignored (`NaN`, negative) or skewed bucketing
-  (`Infinity`). What to do: pass a non-empty `key` and `subjectRef`, and weights that are finite and
-  `>= 0` (`0` turns a split off). Rows stored earlier: a flag with an empty key is still served by
-  `get`, `evaluate`, `list` and `all`, but every management call on it, `remove` included, now
-  throws `INVALID_ARGUMENT`, so it can no longer be changed or deleted through the component. An
-  override with an empty `subjectRef` still applies when the context's `subjectRef` is `""`;
-  `setOverride` and `clearOverride` cannot reach it, and `remove` of its flag deletes it.
+- **Breaking:** management mutations except `remove` reject an empty flag `key`, and
+  `setOverride` / `clearOverride` an empty `subjectRef`, with `INVALID_ARGUMENT`; `define` and
+  `update` reject rollout weights (flag-level and rule-level) that are `NaN`, infinite or negative
+  with `INVALID_ARGUMENT`. In 0.1.0 these calls were accepted: empty keys and subject refs were
+  stored as-is, and invalid weights were silently ignored (`NaN`, negative) or skewed bucketing
+  (`Infinity`). What to do: pass a non-empty `key` and `subjectRef`, and weights that are finite
+  and `>= 0` (`0` turns a split off). Rows stored earlier: a flag with an empty key is still served
+  by `get`, `evaluate`, `list` and `all`, and can be deleted with `remove("")`, which also deletes
+  its overrides; every other management call on it throws `INVALID_ARGUMENT`. An override with an
+  empty `subjectRef` still applies when the context's `subjectRef` is `""`; `setOverride` and
+  `clearOverride` cannot reach it, and `remove` of its flag deletes it.
 - **Breaking:** rollouts with any non-whole-number weight are re-bucketed (see Fixed), so some
   subjects get a different value after upgrading; rollouts whose weights are all whole numbers are
   unaffected. What to do: nothing, unless a subject must keep its value; then pin it with

@@ -631,17 +631,17 @@ describe("overrides", () => {
 // ---------------------------------------------------------------------------
 
 describe("argument validation", () => {
-  test("management mutations reject an empty key", async () => {
+  test("management mutations reject an empty key (remove only reports it missing)", async () => {
     const t = setup();
     for (const fn of [
       api.example.enable,
       api.example.disable,
-      api.example.remove,
       api.example.archive,
       api.example.restore,
     ]) {
       await expect(t.mutation(fn, { key: "" })).rejects.toThrow(/INVALID_ARGUMENT/);
     }
+    await expect(t.mutation(api.example.remove, { key: "" })).rejects.toThrow("FLAG_NOT_FOUND");
     await expect(
       t.mutation(api.example.define, { key: "", value: true }),
     ).rejects.toThrow(/INVALID_ARGUMENT/);

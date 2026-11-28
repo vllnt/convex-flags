@@ -71,3 +71,36 @@ describe("keys stored before define validated them", () => {
     expect(await t.query(api.queries.all, {})).toEqual({ ok: { value: false, reason: "flag" } });
   });
 });
+
+describe("a flag stored with an empty key (accepted by 0.1.0)", () => {
+  test("remove(\"\") deletes it and its overrides; other flags are untouched", async () => {
+    const t = setup();
+    await t.mutation(api.mutations.define, { key: "ok", value: false });
+    await t.mutation(api.mutations.setOverride, { key: "ok", subjectRef: "u", value: true });
+    await t.run(async (ctx) => {
+      await ctx.db.insert("flags", { key: "", value: true, status: "active", createdAt: 0, updatedAt: 0 });
+      await ctx.db.insert("overrides", { key: "", subjectRef: "u", value: false, createdAt: 0 });
+    });
+    await t.mutation(api.mutations.remove, { key: "" });
+    expect(await t.query(api.queries.get, { key: "" })).toBeNull();
+    const rows = await t.run(async (ctx) => ({
+      flags: (await ctx.db.query("flags").collect()).map((flag) => flag.key),
+      overrides: (await ctx.db.query("overrides").collect()).map((o) => [o.key, o.subjectRef]),
+    }));
+    expect(rows).toEqual({ flags: ["ok"], overrides: [["ok", "u"]] });
+  });
+
+  test("remove(\"\") with no such row throws FLAG_NOT_FOUND; other mutations still reject \"\"", async () => {
+    const t = setup();
+    await expect(t.mutation(api.mutations.remove, { key: "" })).rejects.toThrow("FLAG_NOT_FOUND");
+    await t.run((ctx) =>
+      ctx.db.insert("flags", { key: "", value: true, status: "active", createdAt: 0, updatedAt: 0 }),
+    );
+    for (const fn of [api.mutations.enable, api.mutations.disable, api.mutations.archive, api.mutations.restore]) {
+      await expect(t.mutation(fn, { key: "" })).rejects.toThrow(/key must be non-empty/);
+    }
+    await expect(t.mutation(api.mutations.update, { key: "", value: false })).rejects.toThrow(
+      /key must be non-empty/,
+    );
+  });
+});

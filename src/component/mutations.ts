@@ -256,12 +256,13 @@ export const restore = mutation({
   },
 });
 
-/** Permanently delete a flag and any per-subject overrides it owns. */
+/** Permanently delete a flag and any per-subject overrides it owns. An empty
+ * key is accepted (unlike every other mutation) so a row stored with key `""`
+ * before keys were validated can still be deleted. */
 export const remove = mutation({
   args: { key: v.string() },
   returns: v.null(),
   handler: async (ctx, args) => {
-    assertNonEmpty({ key: args.key });
     const flag = await findByKey(ctx, args.key);
     if (flag === null) {
       flagNotFound();

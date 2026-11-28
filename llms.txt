@@ -19,7 +19,8 @@ caller `default` (reason `default`) or `false` (reason `unknown`) and never
 throws. `update`, `enable`, `disable`, `archive`, `restore`, `remove` and
 `setOverride` throw a plain `Error` whose message contains `FLAG_NOT_FOUND` for
 a key that does not exist (`define` creates it, `clearOverride` does nothing);
-empty keys or subject refs, `NaN`, infinite or negative weights, and (in
+empty keys (except in `remove`, which deletes a flag stored with key `""`)
+or subject refs, `NaN`, infinite or negative weights, and (in
 `define` only) keys longer than 1024 characters, starting with `$` or with a
 character outside printable ASCII throw `ConvexError` with `data.code`
 `INVALID_ARGUMENT`. `all` returns a record keyed by flag key, so such a key,
