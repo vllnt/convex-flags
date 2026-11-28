@@ -24,7 +24,8 @@ have access to the selected Convex project.
 ## Dependencies
 
 Dependency updates are a manual pass under the 7-day release-age rule in `pnpm-workspace.yaml`
-(`minimumReleaseAge`); there is no update bot.
+(`minimumReleaseAge`); `@vllnt/*` packages are exempt from the wait (`minimumReleaseAgeExclude`).
+There is no update bot.
 
 ## Testing
 
