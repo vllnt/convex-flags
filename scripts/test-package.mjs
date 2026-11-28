@@ -179,7 +179,7 @@ async function runConcurrently(checks, cwd) {
 
 async function checkConsumer() {
   const root = process.cwd();
-  /** @type {{ name: string, version: string }} */
+  /** @type {{ name: string, version: string, packageManager: string }} */
   const metadata = JSON.parse(readFileSync("package.json", "utf8"));
   const tarball = `${metadata.name.replace("@", "").replace("/", "-")}-${metadata.version}.tgz`;
   const temporary = mkdtempSync(join(tmpdir(), "flags-consumer-"));
@@ -191,6 +191,8 @@ async function checkConsumer() {
     writeFileSync(
       join(temporary, "package.json"),
       JSON.stringify({
+        // Same hash-pinned pnpm as the repo: without it Corepack picks its own default.
+        packageManager: metadata.packageManager,
         pnpm: { ignoredBuiltDependencies: ["esbuild"] },
         private: true,
         type: "module",
