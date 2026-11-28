@@ -3,6 +3,8 @@
 Convex component for feature flags in TypeScript: kill switches, variants,
 attribute targeting, percentage rollouts, per-subject overrides and React hooks.
 
+![Feature Flags — @vllnt/convex-flags](https://raw.githubusercontent.com/vllnt/convex-flags/main/.github/assets/thumbnail.png)
+
 ## For coding agents
 
 Docs for the installed version are in `node_modules/@vllnt/convex-flags/`:
