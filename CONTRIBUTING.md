@@ -21,6 +21,11 @@ README test example.
 Use `pnpm build:codegen` only when you need to regenerate checked-in Convex `_generated` files and
 have access to the selected Convex project.
 
+## Dependencies
+
+Dependency updates are a manual pass under the 7-day release-age rule in `pnpm-workspace.yaml`
+(`minimumReleaseAge`); there is no update bot.
+
 ## Testing
 
 Tests use [`convex-test`](https://docs.convex.dev/testing) with the `@edge-runtime/vm` environment:

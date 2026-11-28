@@ -112,7 +112,7 @@ pnpm build
 pnpm typecheck
 pnpm typecheck:test  # also type-checks the tests and example/
 pnpm lint
-pnpm test            # vitest + convex-test (@edge-runtime/vm) + jsdom (react)
+pnpm test            # vitest + convex-test (@edge-runtime/vm); React hooks via react-dom/server
 pnpm test:coverage   # 100% coverage gate (thresholds in vitest.config.mts)
 pnpm test:package    # after build: tarball contents + docs contract on the packed package
 ```
