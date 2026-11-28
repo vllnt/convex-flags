@@ -20,17 +20,29 @@ All notable changes to this project are documented here. The format is based on
   rejects such field names, so one stored key of this kind made every `all` and `useFlags` call
   fail, for all flags. A leading `_` is still accepted. What to do: rename such keys in your code;
   to clean up keys stored earlier, call `list`, filter the keys with the same rule and `remove` each
-  one (`get`, `evaluate`, `list`, `update`, `setOverride`, `clearOverride` and `remove` still
-  accept them; `define` the flag under a valid key first to keep it). See README "Limits and
-  gotchas" and the cleanup example under "Common tasks".
+  one. Every call except `define` (and the `all` query, which such keys break) still accepts them:
+  `get`, `evaluate`, `list`, `update`, `enable`, `disable`, `archive`, `restore`, `setOverride`,
+  `clearOverride` and `remove`. `define` the flag under a valid key first to keep it; `remove` also
+  deletes that key's overrides, so re-create the ones you need under the new key. See README
+  "Limits and gotchas" and the cleanup example under "Common tasks".
 - **Breaking:** management mutations reject an empty flag `key`, and `setOverride` /
   `clearOverride` an empty `subjectRef`, with `INVALID_ARGUMENT`; `define` and `update` reject
   rollout weights (flag-level and rule-level) that are `NaN`, infinite or negative with
-  `INVALID_ARGUMENT`. In 0.1.0 these calls were accepted: empty keys stored unreachable rows and
-  invalid weights were silently ignored or skewed bucketing.
-- `engines.node` is now `>=20` (was `>=18`), matching what `convex` itself requires (no `convex`
-  version in the peer range supports Node 18). The `convex` peer range is unchanged
-  (`^1.45.0`).
+  `INVALID_ARGUMENT`. In 0.1.0 these calls were accepted: empty keys and subject refs were stored
+  as-is, and invalid weights were silently ignored (`NaN`, negative) or skewed bucketing
+  (`Infinity`). What to do: pass a non-empty `key` and `subjectRef`, and weights that are finite and
+  `>= 0` (`0` turns a split off). Rows stored earlier: a flag with an empty key is still served by
+  `get`, `evaluate`, `list` and `all`, but every management call on it, `remove` included, now
+  throws `INVALID_ARGUMENT`, so it can no longer be changed or deleted through the component. An
+  override with an empty `subjectRef` still applies when the context's `subjectRef` is `""`;
+  `setOverride` and `clearOverride` cannot reach it, and `remove` of its flag deletes it.
+- **Breaking:** rollouts with any non-whole-number weight are re-bucketed (see Fixed), so some
+  subjects get a different value after upgrading; rollouts whose weights are all whole numbers are
+  unaffected. What to do: nothing, unless a subject must keep its value; then pin it with
+  `setOverride` before upgrading.
+- `engines.node` is now `>=20` (was `>=18`). No `convex` release in the `^1.45.0` peer range
+  supports Node 18 (`convex` 1.45 to 1.48 need Node 20, 1.49 and later Node 22). The `convex` peer
+  range is unchanged (`^1.45.0`).
 - Management mutations (`define`, `update`, `enable`, `disable`, `archive`, `restore`,
   `setOverride`) skip the write when nothing changed, so idempotent re-defines no longer bump
   `updatedAt` or re-run every `evaluate`/`all` subscription.
@@ -38,7 +50,7 @@ All notable changes to this project are documented here. The format is based on
   table linking every export and `Flags` method to `docs/API.md`, common tasks, every error code
   with its fix, limits and gotchas, compatibility, how to use `/test` in a consuming app);
   `docs/API.md` has one heading per export and documents every entry point, evaluation order and
-  error code; shorter `package.json` description and keywords, and the homepage is now
+  error code; a shorter `package.json` description and more keywords, and the homepage is now
   `oss.vllnt.com/packages/convex-flags`.
 
 ### Fixed
@@ -50,13 +62,13 @@ All notable changes to this project are documented here. The format is based on
   rollouts are re-bucketed once on upgrade, so some of their subjects change value. Rollouts whose
   weights are all whole numbers, and rows stored with an `Infinity` weight before weights were
   validated, bucket exactly as before.
-- The published tarball no longer includes test files.
+- The published tarball no longer includes the test files `src/react/index.test.ts` and
+  `src/status-backward-compat.test.ts`, which 0.1.0 shipped.
 
 ### Internal
 
-- Tooling, CI and release pipeline updates (pnpm 10 with a 7-day release-age gate, dev-dependency
-  upgrades, a packed-package docs and type check against convex 1.45.0 and React 18, a canary
-  published on every push to `main`, CI-only publishing with provenance).
+- Tooling, CI and release updates (pnpm 10 with a 7-day release-age gate, CI-only publishing with
+  provenance, a canary on every push to `main`).
 
 ## [0.1.0] - 2026-09-01
 

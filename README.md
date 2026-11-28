@@ -360,7 +360,8 @@ export const flagKeys = internalQuery({
 Find and remove flag keys stored before 0.2.0 that `define` now rejects. They
 make every `all` and `useFlags` call fail; `list` and `remove` still accept
 them. To keep such a flag, read it with `get` and `define` it under a valid key
-before you remove the old one:
+before you remove the old one. `remove` also deletes the old key's overrides, so
+re-create the ones you need under the new key:
 
 ```ts
 // convex/cleanup.ts
