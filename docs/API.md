@@ -17,21 +17,25 @@ installed version.
 `./package.json` is exported as-is. A flag value is a typed primitive,
 `boolean | string | number` ([`VariantValue`](#variantvalue)): a boolean flag is
 the two-variant case, string and number flags are multivariate. Flag keys and
-subject refs are opaque host strings. On writes the component rejects only empty
-ones; it does not check a key's characters or length.
+subject refs are opaque host strings. On writes the component rejects empty
+ones, and [`define`](#define) also rejects keys that [`all`](#all) cannot
+return.
 
-Keys that [`all`](#all) cannot return: `all` returns a record keyed by flag key,
-and Convex rejects record keys that start with `$` or `_`, contain a character
-outside printable ASCII, or are longer than 1024 characters. `define` stores
-such a key and `get` / `evaluate` serve it, but `all` then fails for every flag
-while it exists, for example with
+Flag keys: `all` returns a record keyed by flag key, and Convex rejects an
+object field name that is longer than 1024 characters, starts with `$`, or
+contains a character outside printable ASCII (`0x20` to `0x7E`). Before 0.2.0
+`define` stored such a key and every `all` call then failed, for all flags, for
+example with
 `Field name café has invalid character 'é': Field names can only contain non-control ASCII characters`
-or `Field name $beta starts with a '$', which is reserved.` The `$`, non-ASCII,
-control-character and length cases were reproduced in `convex-test`; the `_`
-rule is Convex's documented record-key rule (`v.record`: "Keys must be ASCII
-characters only, non-empty, and not start with `$` or `_`") and was not
-reproduced there. Use printable ASCII keys of at most 1024 characters that do
-not start with `$` or `_`.
+or `Field name $beta starts with a '$', which is reserved.` Since 0.2.0 `define`
+throws `INVALID_ARGUMENT` for a new key that breaks these rules. A leading `_`
+is accepted, and `all` returns it on convex 1.51, but Convex documents record
+keys as not starting with `_`, so avoid it in new keys. Read and cleanup paths
+do not check keys: `get`, `evaluate`, `list`, `update`, `setOverride`,
+`clearOverride` and `remove` still accept a key stored earlier. To clean up,
+call `list`, keep the keys where
+`key.length > 1024 || key.startsWith("$") || !/^[\x20-\x7e]*$/.test(key)`,
+and `remove` each one (`define` it under a valid key first to keep the flag).
 
 ## Client
 
@@ -65,7 +69,10 @@ of `definition` are cleared. The status (active or archived) is kept on replace;
 a new flag starts active. A definition identical to the stored one writes
 nothing, so `updatedAt` is kept.
 
-- `definition.key` must be non-empty (`INVALID_ARGUMENT`).
+- `definition.key` must be non-empty, at most 1024 characters, not start with
+  `$`, and contain only printable ASCII characters, `0x20` to `0x7E`
+  (`INVALID_ARGUMENT`; see [Entry points](#entry-points)). Only `define` checks
+  this; the other methods accept a key stored before 0.2.0.
 - Every split weight, flag-level or in a rule, must be finite and `>= 0`
   (`INVALID_ARGUMENT`).
 
@@ -199,7 +206,9 @@ all(ctx, context?: EvalContext): Promise<Record<string, FlagEvaluation>>
 Evaluates every defined flag against the same context, keyed by flag key: the
 bootstrap payload for a reactive client. Overrides for `context.subjectRef` are
 applied. Unknown keys are simply absent. It throws while any stored key is not a
-valid Convex record key (see [Entry points](#entry-points) for the key rules).
+valid Convex field name; `define` rejects such keys since 0.2.0, and a key
+stored earlier can be found with `list` and removed (see
+[Entry points](#entry-points)).
 
 `all` returns one field per flag, and Convex limits an object to 1024 fields
 (including return values), so with more than 1024 flags `all` and `useFlags`
@@ -462,7 +471,7 @@ See [Rollouts](#rollouts).
 | Code               | Thrown by                                                                                 | Condition                                                                                                    | Message                                                                                                    |
 | ------------------ | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
 | `FLAG_NOT_FOUND`   | `update`, `enable`, `disable`, `archive`, `restore`, `remove`, `setOverride`              | The flag key does not exist                                                                                  | contains `FLAG_NOT_FOUND`                                                                                  |
-| `INVALID_ARGUMENT` | every mutation (`key`); `setOverride`, `clearOverride` (`subjectRef`); `define`, `update` | `key` or `subjectRef` is empty, or a rollout weight (flag-level or in a rule) is `NaN`, infinite or negative | `key must be non-empty`, `subjectRef must be non-empty`, `rollout weights must be finite and non-negative` |
+| `INVALID_ARGUMENT` | every mutation (`key`); `setOverride`, `clearOverride` (`subjectRef`); `define`, `update` (weights); `define` (key rules) | `key` or `subjectRef` is empty; a rollout weight (flag-level or in a rule) is `NaN`, infinite or negative; a `define` key is longer than 1024 characters, starts with `$` or has a character outside printable ASCII | `key must be non-empty`, `subjectRef must be non-empty`, `rollout weights must be finite and non-negative`, `key must be at most 1024 characters`, `key must not start with '$'`, `key must contain only printable ASCII characters` |
 
 `FLAG_NOT_FOUND` is a plain JavaScript `Error("FLAG_NOT_FOUND")`, not a
 structured `ConvexError` payload. `INVALID_ARGUMENT` is a `ConvexError` whose

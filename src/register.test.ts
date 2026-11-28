@@ -27,4 +27,20 @@ describe("register (./test entry)", () => {
       { body: "hi" },
     ]);
   });
+
+  test("register(t, name) mounts a named copy with its own tables", async () => {
+    const t = convexTest(hostSchema, hostModules);
+    register(t, "webFlags");
+    register(t, "mobileFlags");
+    // The generated `components` proxy resolves any mount name at runtime.
+    const { webFlags, mobileFlags } = components as unknown as Record<
+      "webFlags" | "mobileFlags",
+      typeof components.flags
+    >;
+    await t.mutation(webFlags.mutations.define, { key: "f", value: true });
+    expect(await t.query(webFlags.queries.all, {})).toEqual({
+      f: { value: true, reason: "flag" },
+    });
+    expect(await t.query(mobileFlags.queries.all, {})).toEqual({});
+  });
 });

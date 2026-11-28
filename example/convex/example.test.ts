@@ -413,6 +413,89 @@ describe("lifecycle", () => {
 });
 
 // ---------------------------------------------------------------------------
+// Documented evaluation order and lifecycle edge cases
+// ---------------------------------------------------------------------------
+
+describe("evaluation order", () => {
+  test("an override beats rules and archiving, in evaluate and all", async () => {
+    const t = setup();
+    await t.mutation(api.example.define, {
+      key: "k",
+      value: "BASE",
+      rules: [{ conditions: [], value: "RULE" }],
+    });
+    await t.mutation(api.example.setOverride, { key: "k", subjectRef: "u1", value: "OVR" });
+    const u1 = { context: { subjectRef: "u1" } };
+    expect(await t.query(api.example.evaluate, { key: "k", ...u1 })).toEqual({
+      value: "OVR",
+      reason: "override",
+    });
+    await t.mutation(api.example.archive, { key: "k" });
+    expect(await t.query(api.example.evaluate, { key: "k", ...u1 })).toEqual({
+      value: "OVR",
+      reason: "override",
+    });
+    expect(await t.query(api.example.all, u1)).toEqual({ k: { value: "OVR", reason: "override" } });
+  });
+
+  test("archived flags stay in list and all; define keeps the archived status", async () => {
+    const t = setup();
+    await t.mutation(api.example.define, { key: "a", value: true });
+    await t.mutation(api.example.define, { key: "b", value: "x" });
+    await t.mutation(api.example.archive, { key: "b" });
+    await t.mutation(api.example.define, { key: "b", value: "y" });
+    expect((await t.query(api.example.list, {})).map((f: { key: string; status: string }) => [f.key, f.status])).toEqual([
+      ["a", "active"],
+      ["b", "archived"],
+    ]);
+    expect(await t.query(api.example.all, {})).toEqual({
+      a: { value: true, reason: "flag" },
+      b: { value: "y", reason: "disabled" },
+    });
+  });
+
+  test("a rule's value wins over its rollout", async () => {
+    const t = setup();
+    await t.mutation(api.example.define, {
+      key: "k",
+      value: "BASE",
+      rules: [{ conditions: [], value: "RULE", rollout: { splits: [{ value: "ROLL", weight: 1 }] } }],
+    });
+    expect(
+      await t.query(api.example.evaluate, { key: "k", context: { subjectRef: "u1" } }),
+    ).toEqual({ value: "RULE", reason: "rule" });
+  });
+
+  test("a matched rule that cannot bucket stops: later rules and the flag rollout are not tried", async () => {
+    const t = setup();
+    await t.mutation(api.example.define, {
+      key: "k",
+      value: "BASE",
+      rules: [
+        { conditions: [], rollout: { by: "team", splits: [{ value: "A", weight: 1 }] } },
+        { conditions: [], value: "LATER" },
+      ],
+      rollout: { splits: [{ value: "FLAG_ROLL", weight: 1 }] },
+    });
+    expect(
+      await t.query(api.example.evaluate, { key: "k", context: { subjectRef: "u1" } }),
+    ).toEqual({ value: "BASE", reason: "flag" });
+    await t.mutation(api.example.define, {
+      key: "k",
+      value: "BASE",
+      rules: [{ conditions: [] }, { conditions: [], value: "LATER" }],
+    });
+    expect(await t.query(api.example.evaluate, { key: "k" })).toEqual({ value: "BASE", reason: "flag" });
+  });
+
+  test("clearOverride on an unknown flag does nothing", async () => {
+    const t = setup();
+    await t.mutation(api.example.clearOverride, { key: "never-defined", subjectRef: "u1" });
+    expect(await t.query(api.example.list, {})).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Partial update (define replaces, update patches)
 // ---------------------------------------------------------------------------
 
@@ -615,6 +698,17 @@ describe("argument validation", () => {
       expect((await t.query(api.example.get, { key: "f" })) ?? null).toBeNull();
     },
   );
+
+  test("define through the client rejects keys all() cannot return", async () => {
+    const t = setup();
+    for (const key of ["café", "a\u0001b", "$beta", "a".repeat(1025)]) {
+      await expect(t.mutation(api.example.define, { key, value: true })).rejects.toThrow(
+        /INVALID_ARGUMENT/,
+      );
+    }
+    await t.mutation(api.example.define, { key: "_beta", value: true });
+    expect(await t.query(api.example.all, {})).toEqual({ _beta: { value: true, reason: "flag" } });
+  });
 
   test("zero weights are still accepted", async () => {
     const t = setup();
