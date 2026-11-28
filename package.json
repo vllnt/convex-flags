@@ -4,7 +4,7 @@
   "description": "Convex component for feature flags in TypeScript: kill switches, variants, attribute targeting, percentage rollouts, per-subject overrides and React hooks.",
   "license": "MIT",
   "type": "module",
-  "packageManager": "pnpm@10.34.8",
+  "packageManager": "pnpm@10.34.8+sha512.f627a8e971343afe49dfd0f63d028234201dfa831d5cb588733e1e5f8db26bf16989a32161ab5c1b4db3b1fdbc373160606b5b89e002df6dd19a85adf91fc5a8",
   "files": [
     "dist",
     "src",
@@ -69,7 +69,6 @@
   },
   "devDependencies": {
     "@edge-runtime/vm": "^5.0.0",
-    "@testing-library/react": "^16.3.3",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@typescript/native": "npm:typescript@7.0.2",
@@ -79,8 +78,6 @@
     "convex": "^1.51.0",
     "convex-test": "^0.0.73",
     "eslint": "^9.39.5",
-    "jsdom": "^31.0.1",
-    "prettier": "^3.10.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "npm:@typescript/typescript6@^6.0.2",

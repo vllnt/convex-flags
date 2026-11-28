@@ -1,8 +1,19 @@
-// @vitest-environment jsdom
-import { renderHook } from "@testing-library/react";
 import { makeFunctionReference } from "convex/server";
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
 import { beforeEach, expect, test, vi } from "vitest";
 import { useFlag, useFlags, type AllRef, type EvaluateRef } from "./index.js";
+
+/** Renders `hook` once inside a real React component and returns what it returned. */
+function renderHook<T>(hook: () => T): { result: { current: T } } {
+  const result = {} as { current: T };
+  const Probe = () => {
+    result.current = hook();
+    return null;
+  };
+  renderToString(createElement(Probe));
+  return { result };
+}
 
 const { useQuerySpy } = vi.hoisted(() => ({ useQuerySpy: vi.fn() }));
 vi.mock("convex/react", () => ({ useQuery: useQuerySpy }));

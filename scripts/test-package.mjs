@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import {
   existsSync,
   mkdtempSync,
@@ -6,9 +6,10 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import { join, posix } from "node:path";
 import process from "node:process";
+import { promisify } from "node:util";
 
 import {
   checkDocumentation,
@@ -25,7 +26,8 @@ import {
  * Then installs the packed tarball in one temporary app (removed afterwards),
  * checks the docs contract (`scripts/check-documentation.mjs`), type-checks the
  * README examples and runs the README test example, and type-checks the entry
- * points under Bundler and NodeNext. Run after `pnpm build`: `pnpm test:package`.
+ * points under Bundler and NodeNext. The type checks are independent, so they
+ * run in parallel. Run after `pnpm build`: `pnpm test:package`.
  */
 const REPO_BLOB = "https://github.com/vllnt/convex-flags/blob/";
 
@@ -145,9 +147,39 @@ const host = defineSchema({ unrelated: defineTable({ label: v.string() }) });
 register(convexTest(host, {}), "custom");
 `;
 
-function checkConsumer() {
+const execFileAsync = promisify(execFile);
+
+/**
+ * Runs each check as `pnpm <arguments>` in `cwd`, at most
+ * `availableParallelism()` at a time. Throws after all finish if any failed,
+ * printing each failing check's compiler output.
+ * @param {Array<{ name: string, arguments: string[] }>} checks @param {string} cwd
+ */
+async function runConcurrently(checks, cwd) {
+  const queue = [...checks];
+  /** @type {string[]} */
+  const failures = [];
+  const worker = async () => {
+    for (let check = queue.shift(); check; check = queue.shift()) {
+      try {
+        await execFileAsync("pnpm", check.arguments, { cwd, maxBuffer: 64 * 1024 * 1024 });
+        console.log(`OK    ${check.name}`);
+      } catch (error) {
+        const { stdout = "", stderr = "", message } = /** @type {{ stdout?: string, stderr?: string, message: string }} */ (error);
+        console.error(`FAIL  ${check.name}\n${`${stdout}${stderr}` || message}`);
+        failures.push(check.name);
+      }
+    }
+  };
+  const workers = Math.min(availableParallelism(), checks.length);
+  await Promise.all(Array.from({ length: workers }, worker));
+  if (failures.length > 0)
+    throw new Error(`type check failed: ${failures.join(", ")}`);
+}
+
+async function checkConsumer() {
   const root = process.cwd();
-  /** @type {{ name: string, version: string }} */
+  /** @type {{ name: string, version: string, packageManager: string }} */
   const metadata = JSON.parse(readFileSync("package.json", "utf8"));
   const tarball = `${metadata.name.replace("@", "").replace("/", "-")}-${metadata.version}.tgz`;
   const temporary = mkdtempSync(join(tmpdir(), "flags-consumer-"));
@@ -159,6 +191,8 @@ function checkConsumer() {
     writeFileSync(
       join(temporary, "package.json"),
       JSON.stringify({
+        // Same hash-pinned pnpm as the repo: without it Corepack picks its own default.
+        packageManager: metadata.packageManager,
         pnpm: { ignoredBuiltDependencies: ["esbuild"] },
         private: true,
         type: "module",
@@ -184,34 +218,47 @@ function checkConsumer() {
       convexHost(installed, examples),
       examples,
     );
-    run(
-      "pnpm",
-      tscArguments(hostFiles, [
-        ...BUNDLER,
-        "--jsx",
-        "react-jsx",
-        "--types",
-        "vite/client,node",
-      ]),
+    writeFileSync(join(temporary, "consumer.ts"), ENTRY_POINTS);
+    writeFileSync(join(temporary, "registration.ts"), REGISTRATION);
+    await runConcurrently(
+      [
+        {
+          name: "README examples and docs/API.md signatures type-check",
+          arguments: tscArguments(hostFiles, [
+            ...BUNDLER,
+            "--jsx",
+            "react-jsx",
+            "--types",
+            "vite/client,node",
+          ]),
+        },
+        {
+          name: "entry points type-check (Bundler)",
+          arguments: tscArguments(["consumer.ts"], BUNDLER),
+        },
+        {
+          name: "entry points type-check (NodeNext)",
+          arguments: tscArguments(["consumer.ts"], NODENEXT),
+        },
+        {
+          name: "./test registration type-checks (Bundler)",
+          arguments: tscArguments(
+            ["registration.ts"],
+            [...BUNDLER, "--types", "vite/client,node"],
+          ),
+        },
+        {
+          name: "./test registration type-checks (NodeNext)",
+          arguments: tscArguments(
+            ["registration.ts"],
+            [...NODENEXT, "--types", "node"],
+          ),
+        },
+      ],
+      temporary,
     );
-    console.log("OK    README examples and docs/API.md signatures type-check");
     // The README's own vitest.config.mts runs its test example.
     run("pnpm", ["exec", "vitest", "run"]);
-    writeFileSync(join(temporary, "consumer.ts"), ENTRY_POINTS);
-    run("pnpm", tscArguments(["consumer.ts"], BUNDLER));
-    run("pnpm", tscArguments(["consumer.ts"], NODENEXT));
-    writeFileSync(join(temporary, "registration.ts"), REGISTRATION);
-    run(
-      "pnpm",
-      tscArguments(
-        ["registration.ts"],
-        [...BUNDLER, "--types", "vite/client,node"],
-      ),
-    );
-    run(
-      "pnpm",
-      tscArguments(["registration.ts"], [...NODENEXT, "--types", "node"]),
-    );
     run("node", [
       "--input-type=module",
       "-e",
@@ -224,4 +271,4 @@ function checkConsumer() {
 }
 
 checkContents();
-checkConsumer();
+await checkConsumer();

@@ -52,6 +52,14 @@ All notable changes to this project are documented here. The format is based on
   checks this docs contract (`scripts/check-documentation.mjs`), type-checks the README examples
   against convex 1.45.0 and React 18 and runs the README test example.
 
+### Internal
+
+- CI cancels only superseded pull-request runs (runs on `main` always finish), installs pnpm
+  through Corepack with a pinned `packageManager` hash instead of an outside setup action, and
+  `pnpm test:package` runs its type checks in parallel. Unused or replaceable dev dependencies
+  are dropped (`prettier`, `@testing-library/react`, `jsdom`), and there is no update bot:
+  dependency updates are a manual pass under the 7-day release-age rule.
+
 ## [0.1.0] - 2026-09-01
 
 ### Added
