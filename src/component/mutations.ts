@@ -4,6 +4,7 @@ import { internalMutation, mutation } from "./_generated/server.js";
 import type { Doc } from "./_generated/dataModel.js";
 import type { MutationCtx } from "./_generated/server.js";
 import { rollout, rule, variant, variantValue } from "./validators.js";
+import { isStaleOverride } from "../shared.js";
 
 type Rollout = Infer<typeof rollout>;
 type Rule = Infer<typeof rule>;
@@ -261,12 +262,6 @@ export const restore = mutation({
  * and write limits. */
 const OVERRIDE_BATCH = 4000;
 
-/** An override older than the flag with its key was left by a removed flag of
- * that key (`setOverride` needs the flag to exist), so it is stale. */
-function isStale(override: Doc<"overrides">, flag: Doc<"flags"> | null): boolean {
-  return flag === null || override._creationTime < flag._creationTime;
-}
-
 /**
  * Delete one page of a removed flag's overrides, and schedule the next page if
  * there is one. If the key was defined again meanwhile, overrides set on the
@@ -283,7 +278,7 @@ async function deleteOverridesPage(
     .withIndex("by_key_subject", (q) => q.eq("key", key))
     .paginate({ cursor, numItems: OVERRIDE_BATCH });
   for (const override of page.page) {
-    if (isStale(override, flag)) {
+    if (isStaleOverride(override, flag)) {
       await ctx.db.delete("overrides", override._id);
     }
   }
@@ -340,7 +335,7 @@ export const setOverride = mutation({
         q.eq("key", args.key).eq("subjectRef", args.subjectRef),
       )
       .unique();
-    if (existing !== null && !isStale(existing, flag)) {
+    if (existing !== null && !isStaleOverride(existing, flag)) {
       if (!Object.is(existing.value, args.value)) {
         await ctx.db.patch("overrides", existing._id, { value: args.value });
       }

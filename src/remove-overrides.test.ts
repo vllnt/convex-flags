@@ -40,6 +40,15 @@ test("remove() deletes a flag with more overrides than one transaction can write
   await t.mutation(api.mutations.setOverride, { key: "beta", subjectRef: "user-new", value: true });
   await t.mutation(api.mutations.setOverride, { key: "beta", subjectRef: "user-8-1999", value: true });
 
+  // Before cleanup finishes, the old flag's overrides (still stored) never apply.
+  const stale = { key: "beta", context: { subjectRef: "user-5-5" } };
+  expect(await t.query(api.queries.evaluate, stale)).toEqual({ value: false, reason: "flag" });
+  expect((await t.query(api.queries.all, { context: stale.context })).beta).toEqual({
+    value: false,
+    reason: "flag",
+  });
+  expect(await t.run(async (ctx) => (await ctx.db.query("overrides").collect()).length)).toBeGreaterThan(4000);
+
   await t.finishAllScheduledFunctions(vi.runAllTimers);
   const left = await t.run(async (ctx) =>
     (await ctx.db.query("overrides").collect()).map((o) => o.subjectRef).sort(),

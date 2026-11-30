@@ -6,10 +6,10 @@ import { evalContext, evaluation, flagDoc, variantValue } from "./validators.js"
 import {
   EVAL_REASON,
   evaluateFlag,
+  isStaleOverride,
   withStatus,
   type EvalContext,
   type FlagEvaluation,
-  type VariantValue,
 } from "../shared.js";
 
 /** Resolve a single flag: a per-subject override wins, otherwise the engine. */
@@ -26,7 +26,7 @@ async function resolve(
         q.eq("key", flag.key).eq("subjectRef", subjectRef),
       )
       .unique();
-    if (override !== null) {
+    if (override !== null && !isStaleOverride(override, flag)) {
       return { value: override.value, reason: EVAL_REASON.override };
     }
   }
@@ -95,7 +95,7 @@ export const all = query({
     const flags = await ctx.db.query("flags").collect();
     // A Map and a null-prototype record, so keys like `toString` or `__proto__`
     // are plain keys, never `Object.prototype` members.
-    const overrideValues = new Map<string, VariantValue>();
+    const overridesByKey = new Map<string, Doc<"overrides">>();
     const subjectRef = context.subjectRef;
     if (subjectRef !== undefined) {
       const overrides = await ctx.db
@@ -103,15 +103,15 @@ export const all = query({
         .withIndex("by_subject", (q) => q.eq("subjectRef", subjectRef))
         .collect();
       for (const override of overrides) {
-        overrideValues.set(override.key, override.value);
+        overridesByKey.set(override.key, override);
       }
     }
     const result: Record<string, FlagEvaluation> = Object.create(null);
     for (const flag of flags) {
-      const overridden = overrideValues.get(flag.key);
+      const override = overridesByKey.get(flag.key);
       result[flag.key] =
-        overridden !== undefined
-          ? { value: overridden, reason: EVAL_REASON.override }
+        override !== undefined && !isStaleOverride(override, flag)
+          ? { value: override.value, reason: EVAL_REASON.override }
           : evaluateFlag(flag.key, flag, context);
     }
     return result;

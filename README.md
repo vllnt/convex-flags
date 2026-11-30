@@ -484,8 +484,8 @@ client must see it. Arguments of the wrong type (for example an object as
 - `clearOverride` on a missing override or flag does nothing. `remove` deletes
   the flag's overrides too: the flag and the first 4,000 overrides at once, any
   more in scheduled follow-up mutations a moment later. If you `define` the same
-  key again before they finish, the old overrides still apply to it until they
-  are deleted; overrides set on the new flag are kept.
+  key again before they finish, the old overrides never apply to it (an override
+  created before its flag is ignored), and overrides set on the new flag are kept.
 - Every management call rejects an empty key except `remove`: 0.1.0 stored
   flags with key `""`, and `remove(ctx, "")` deletes such a flag and its
   overrides (or throws `FLAG_NOT_FOUND` when there is none). `get`, `evaluate`,

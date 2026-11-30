@@ -133,9 +133,10 @@ remove(ctx, key: string): Promise<null>
 Permanently deletes a flag and all of its per-subject overrides. Throws
 `FLAG_NOT_FOUND` when no flag has that key. The flag and its first 4,000
 overrides are deleted at once; any more are deleted by scheduled follow-up
-mutations, so a flag with any number of overrides can be removed. Overrides set
-on a flag re-defined under the same key before they finish are kept, but the old
-ones still apply to it until they are deleted. Unlike every other mutation it
+mutations, so a flag with any number of overrides can be removed. If the key is
+defined again before they finish, the old overrides never apply to the new flag
+(`evaluate` and `all` ignore an override created before its flag), and overrides
+set on the new flag are kept. Unlike every other mutation it
 accepts an empty key, so `remove(ctx, "")` deletes a flag that 0.1.0 stored with
 key `""`, and its overrides. It also accepts the keys `define` rejects since
 0.2.0 (see [Entry points](#entry-points)).

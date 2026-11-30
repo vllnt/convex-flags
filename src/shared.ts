@@ -277,6 +277,20 @@ export function evaluateFlag(
 }
 
 /**
+ * Is this override left over from a removed flag of the same key? `setOverride`
+ * needs the flag to exist, so an override created before the current flag
+ * belongs to a flag that `remove` deleted and whose overrides are still being
+ * cleaned up. Such an override never applies; with no flag, every override of
+ * the key is stale.
+ */
+export function isStaleOverride(
+  override: { _creationTime: number },
+  flag: { _creationTime: number } | null,
+): boolean {
+  return flag === null || override._creationTime < flag._creationTime;
+}
+
+/**
  * Materialize a flag's lifecycle status for return to callers: a legacy row
  * written before `status` existed has none and reads as `"active"`. Keeps the
  * stored column optional (deploy-safe) while the public shape stays concrete.

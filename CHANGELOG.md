@@ -19,7 +19,9 @@ All notable changes to this project are documented here. The format is based on
   These rollouts are re-bucketed once; smaller sums keep their assignments.
 - `remove` now works for a flag with any number of overrides: it deletes the flag and the first
   4,000 overrides at once and the rest in scheduled follow-up mutations. Before, a flag with more
-  than about 16,000 overrides could not be removed.
+  than about 16,000 overrides could not be removed. If the key is defined again before cleanup
+  finishes, the old overrides never apply to the new flag: `evaluate`, `all` and `setOverride`
+  ignore an override created before its flag.
 
 ## [0.2.0] - 2026-11-28
 
