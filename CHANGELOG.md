@@ -26,6 +26,9 @@ All notable changes to this project are documented here. The format is based on
 - Docs: README Limits and gotchas and `docs/API.md` now say that an override stored before its
   flag exists, for example by a data import that assigns new creation times or a hand-inserted
   row, is ignored by `evaluate` and `all`, and that `setOverride` replaces it.
+- Privacy check: same result on macOS as on Linux (unsupported pattern forms are refused instead of
+  silently missing); scripts run on macOS bash 3.2; CI fails red on an invalid private-pattern
+  secret line.
 
 ## [0.2.0] - 2026-11-28
 

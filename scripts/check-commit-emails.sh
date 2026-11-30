@@ -59,7 +59,7 @@ usage() {
 parse_baseline() {
   local file="$1"
   local line key value sha="" reason="" decided=""
-  local -A seen=()
+  local seen=$'\n'
   while IFS= read -r line || [[ -n "$line" ]]; do
     line="${line%$'\r'}"
     [[ -z "${line// /}" ]] && continue
@@ -74,16 +74,16 @@ parse_baseline() {
     key="${key%"${key##*[![:space:]]}"}"
     value="${value#"${value%%[![:space:]]*}"}"
     value="${value%"${value##*[![:space:]]}"}"
-    key="${key,,}"
+    key="$(printf '%s' "$key" | tr '[:upper:]' '[:lower:]')"
     if [[ -z "$key" ]]; then
       echo "error: .privacy-baseline has a malformed line" >&2
       return 2
     fi
-    if [[ -n "${seen[$key]:-}" ]]; then
+    if [[ "$seen" == *$'\n'"$key"$'\n'* ]]; then
       echo "error: .privacy-baseline has a duplicate key" >&2
       return 2
     fi
-    seen[$key]=1
+    seen+="$key"$'\n'
     case "$key" in
       sha)
         if [[ ! "$value" =~ ^[0-9a-fA-F]{7,40}$ ]]; then

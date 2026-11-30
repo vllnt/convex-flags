@@ -65,7 +65,7 @@ run() {
         ;;
     esac
   done
-  LAST_OUTPUT="$(cd "$REPO" && env "${envvars[@]}" bash scripts/check-commit-emails.sh "${args[@]}" 2>&1)"
+  LAST_OUTPUT="$(cd "$REPO" && env ${envvars[@]+"${envvars[@]}"} bash scripts/check-commit-emails.sh ${args[@]+"${args[@]}"} 2>&1)"
   LAST_STATUS=$?
   if [[ "$LAST_STATUS" != "$expected" ]]; then
     printf 'FAIL %s: expected exit %s, got %s\n%s\n' "$name" "$expected" "$LAST_STATUS" "$LAST_OUTPUT" >&2
@@ -249,6 +249,12 @@ write_baseline "$dirty_full" "accepted historical test fixture" "2026-11-22"
 printf '%s\n' "sha: $dirty_full" >> "$REPO/.privacy-baseline"
 run "duplicate key exits 2" 2 --print-baseline
 expect "duplicate key message" "duplicate key"
+
+write_baseline "$dirty_full" "accepted historical test fixture" "2026-11-22"
+printf '%s\n' "SHA: $dirty_full" >> "$REPO/.privacy-baseline"
+run "duplicate key in another case exits 2" 2 --print-baseline
+printf '%s\n' "SHA: $dirty_full" "Reason: accepted historical test fixture" "decided: 2026-11-22" > "$REPO/.privacy-baseline"
+run "keys are case-insensitive" 0 --print-baseline
 
 printf '%s\n' "sha: $dirty_full" "reason: accepted historical test fixture" "decided: 2026-11-22" "owner: nobody" > "$REPO/.privacy-baseline"
 run "unknown key exits 2" 2 --print-baseline
