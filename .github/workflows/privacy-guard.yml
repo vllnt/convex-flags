@@ -61,20 +61,7 @@ jobs:
       - name: Check denylist
         env:
           PRIVACY_DENYLIST_EXTRA: ${{ secrets.PRIVACY_DENYLIST_EXTRA }}
-        run: |
-          set -euo pipefail
-          code=0
-          bash scripts/privacy-denylist.sh || code=$?
-          if [[ "$code" -eq 0 ]]; then
-            exit 0
-          fi
-          if [[ "$code" -eq 2 && -n "${PRIVACY_DENYLIST_EXTRA:-}" ]]; then
-            echo "::warning title=Privacy guard::PRIVACY_DENYLIST_EXTRA has invalid regex line(s) for git grep -E. Re-running with the tracked denylist only. Fix the Actions secret."
-            unset PRIVACY_DENYLIST_EXTRA
-            bash scripts/privacy-denylist.sh
-            exit $?
-          fi
-          exit "$code"
+        run: bash scripts/privacy-denylist.sh
       - name: Check commit emails and trailers
         env:
           EVENT_NAME: ${{ github.event_name }}
