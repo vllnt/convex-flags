@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { pickSplit } from "./shared.js";
+import { hashString, pickSplit } from "./shared.js";
 
 const SUBJECTS = Array.from({ length: 1000 }, (_, i) => `s${i}`);
 
@@ -96,6 +96,32 @@ describe("rollout weights", () => {
     };
     for (const [subject, expected] of Object.entries(pinned)) {
       expect([pickSplit("exp", subject, even), pickSplit("color", subject, skewed)]).toEqual(expected);
+    }
+  });
+  test("whole-number weights summing above 2^32 serve every split in proportion", () => {
+    // `hash % total` never reaches the later splits once the sum passes the uint32 hash range.
+    const even = share("big", [
+      { value: "A", weight: 5_000_000_000 },
+      { value: "B", weight: 5_000_000_000 },
+    ]);
+    const skewed = share("big3", [
+      { value: "A", weight: 3_000_000_000 },
+      { value: "B", weight: 1_000_000_000 },
+    ]);
+    expect(even.get("A")).toBeGreaterThanOrEqual(400);
+    expect(even.get("B")).toBeGreaterThanOrEqual(400);
+    expect(skewed.get("A")).toBeGreaterThanOrEqual(680);
+    expect(skewed.get("A")).toBeLessThanOrEqual(820);
+  });
+
+  test("whole-number weights summing to 1,000,000 still bucket by hash % sum", () => {
+    const splits = [
+      { value: "A", weight: 500_000 },
+      { value: "B", weight: 500_000 },
+    ];
+    for (const subject of SUBJECTS.slice(0, 50)) {
+      const point = hashString(`ppm:${subject}`) % 1_000_000;
+      expect(pickSplit("ppm", subject, splits)).toBe(point < 500_000 ? "A" : "B");
     }
   });
 });

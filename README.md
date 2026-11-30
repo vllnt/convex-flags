@@ -451,8 +451,12 @@ client must see it. Arguments of the wrong type (for example an object as
   splits of different flags. Renaming the key, reordering splits or changing
   weights can move subjects.
 - Weights are relative to the sum of the positive weights; a `0` weight is never
-  served. With whole-number weights the bucket is `hash % sum`; when any weight
-  is not a whole number, `hash % 1,000,000` is scaled into `[0, sum)`.
+  served. With whole-number weights that sum to at most 1,000,000 the bucket is
+  `hash % sum`; when any weight is not a whole number, or the sum is larger,
+  `hash % 1,000,000` is scaled into `[0, sum)`. Rollouts whose whole-number
+  weights sum above 1,000,000 bucketed by `hash % sum` in 0.2.0 and earlier, which
+  skewed them and, above `2^32`, served only the first split; they are
+  re-bucketed once.
 - Upgrading from 0.1.0: rollouts with a non-whole-number weight are re-bucketed
   once, so some of their subjects change value. In 0.1.0 weights such as `0.5` /
   `0.5` sent every subject to the first split. Rollouts whose weights are all
@@ -478,7 +482,10 @@ client must see it. Arguments of the wrong type (for example an object as
 - Writes that change nothing are skipped, so `updatedAt` stays and subscribed
   queries do not re-run.
 - `clearOverride` on a missing override or flag does nothing. `remove` deletes
-  the flag's overrides too.
+  the flag's overrides too: the flag and the first 4,000 overrides at once, any
+  more in scheduled follow-up mutations a moment later. If you `define` the same
+  key again before they finish, the old overrides still apply to it until they
+  are deleted; overrides set on the new flag are kept.
 - Every management call rejects an empty key except `remove`: 0.1.0 stored
   flags with key `""`, and `remove(ctx, "")` deletes such a flag and its
   overrides (or throws `FLAG_NOT_FOUND` when there is none). `get`, `evaluate`,
@@ -489,7 +496,9 @@ client must see it. Arguments of the wrong type (for example an object as
   an object field name, and `all` (so `useFlags`) returns a record keyed by flag
   key: one such key made every `all` call fail, for all flags. A leading `_` is
   accepted and `all` returns it, but Convex documents record keys as not
-  starting with `_`, so avoid it in new keys. Only `define` checks this: `get`,
+  starting with `_`, so avoid it in new keys. A flag keyed `__proto__` works with
+  `evaluate`, but `all` (so `useFlags`) leaves it out, because Convex drops that
+  field name when it sends an object; avoid it. Only `define` checks this: `get`,
   `evaluate`, `list`, `update`, `setOverride`, `clearOverride` and `remove`
   still accept a key stored before 0.2.0, so you can find and remove it (see
   Common tasks).

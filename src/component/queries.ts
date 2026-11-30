@@ -93,7 +93,9 @@ export const all = query({
   handler: async (ctx, args) => {
     const context = args.context ?? {};
     const flags = await ctx.db.query("flags").collect();
-    const overrideValues: Record<string, VariantValue> = {};
+    // A Map and a null-prototype record, so keys like `toString` or `__proto__`
+    // are plain keys, never `Object.prototype` members.
+    const overrideValues = new Map<string, VariantValue>();
     const subjectRef = context.subjectRef;
     if (subjectRef !== undefined) {
       const overrides = await ctx.db
@@ -101,12 +103,12 @@ export const all = query({
         .withIndex("by_subject", (q) => q.eq("subjectRef", subjectRef))
         .collect();
       for (const override of overrides) {
-        overrideValues[override.key] = override.value;
+        overrideValues.set(override.key, override.value);
       }
     }
-    const result: Record<string, FlagEvaluation> = {};
+    const result: Record<string, FlagEvaluation> = Object.create(null);
     for (const flag of flags) {
-      const overridden = overrideValues[flag.key];
+      const overridden = overrideValues.get(flag.key);
       result[flag.key] =
         overridden !== undefined
           ? { value: overridden, reason: EVAL_REASON.override }

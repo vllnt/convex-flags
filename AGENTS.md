@@ -44,6 +44,7 @@ src/
 │   └── index.ts           # Optional "./react" entry — useFlag / useFlags over convex/react useQuery
 └── component/
     ├── mutations.ts        # define, update, enable, disable, archive, restore, remove, setOverride, clearOverride
+    │                       #   (+ internal removeOverrides: remove's scheduled override cleanup)
     ├── queries.ts          # get, list, evaluate, all
     ├── validators.ts       # variantValue, condition, rule, rollout, flagFields, overrideFields, evalContext, …
     ├── schema.ts           # flags (by_key) + overrides (by_key_subject, by_subject) tables
