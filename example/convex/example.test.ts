@@ -213,6 +213,33 @@ describe("targeting operators", () => {
     });
   });
 
+  test("an attribute named like an Object member is missing unless the context sets it", async () => {
+    const t = setup();
+    await t.mutation(api.example.define, {
+      key: "t",
+      value: "BASE",
+      rules: [{ conditions: [{ attribute: "constructor", op: "neq", values: ["x"] }], value: "HIT" }],
+    });
+    await t.mutation(api.example.define, {
+      key: "r",
+      value: "BASE",
+      rollout: { by: "toString", splits: [{ value: "A", weight: 1 }, { value: "B", weight: 1 }] },
+    });
+    const context = { attributes: { plan: "pro" } };
+    for (const key of ["t", "r"]) {
+      expect(await t.query(api.example.evaluate, { key, context })).toEqual({
+        value: "BASE",
+        reason: "flag",
+      });
+    }
+    const own = { attributes: { constructor: "y", toString: "z" } };
+    expect(await t.query(api.example.evaluate, { key: "t", context: own })).toEqual({
+      value: "HIT",
+      reason: "rule",
+    });
+    expect((await t.query(api.example.evaluate, { key: "r", context: own })).reason).toBe("rollout");
+  });
+
   test("an empty-condition rule is a catch-all", async () => {
     const t = setup();
     await t.mutation(api.example.define, {

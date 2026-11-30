@@ -1,8 +1,10 @@
 import { ConvexError, v, type Infer } from "convex/values";
-import { mutation } from "./_generated/server.js";
+import { internal } from "./_generated/api.js";
+import { internalMutation, mutation } from "./_generated/server.js";
 import type { Doc } from "./_generated/dataModel.js";
 import type { MutationCtx } from "./_generated/server.js";
 import { rollout, rule, variant, variantValue } from "./validators.js";
+import { isStaleOverride } from "../shared.js";
 
 type Rollout = Infer<typeof rollout>;
 type Rule = Infer<typeof rule>;
@@ -256,9 +258,53 @@ export const restore = mutation({
   },
 });
 
+/** Overrides deleted per transaction, well inside Convex's per-function read
+ * and write limits. */
+const OVERRIDE_BATCH = 4000;
+
+/**
+ * Delete one page of a removed flag's overrides, and schedule the next page if
+ * there is one. If the key was defined again meanwhile, overrides set on the
+ * new flag are kept.
+ */
+async function deleteOverridesPage(
+  ctx: MutationCtx,
+  key: string,
+  cursor: string | null,
+): Promise<void> {
+  const flag = await findByKey(ctx, key);
+  const page = await ctx.db
+    .query("overrides")
+    .withIndex("by_key_subject", (q) => q.eq("key", key))
+    .paginate({ cursor, numItems: OVERRIDE_BATCH });
+  for (const override of page.page) {
+    if (isStaleOverride(override, flag)) {
+      await ctx.db.delete("overrides", override._id);
+    }
+  }
+  if (!page.isDone) {
+    await ctx.scheduler.runAfter(0, internal.mutations.removeOverrides, {
+      key,
+      cursor: page.continueCursor,
+    });
+  }
+}
+
+/** Follow-up to `remove`: deletes the next page of a removed flag's overrides. */
+export const removeOverrides = internalMutation({
+  args: { key: v.string(), cursor: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await deleteOverridesPage(ctx, args.key, args.cursor);
+    return null;
+  },
+});
+
 /** Permanently delete a flag and any per-subject overrides it owns. An empty
  * key is accepted (unlike every other mutation) so a row stored with key `""`
- * before keys were validated can still be deleted. */
+ * before keys were validated can still be deleted. The flag row and the first
+ * `OVERRIDE_BATCH` overrides go at once; any more are deleted by scheduled
+ * follow-up mutations, so a flag with any number of overrides can be removed. */
 export const remove = mutation({
   args: { key: v.string() },
   returns: v.null(),
@@ -267,14 +313,8 @@ export const remove = mutation({
     if (flag === null) {
       flagNotFound();
     }
-    const overrides = await ctx.db
-      .query("overrides")
-      .withIndex("by_key_subject", (q) => q.eq("key", args.key))
-      .collect();
-    for (const override of overrides) {
-      await ctx.db.delete("overrides", override._id);
-    }
     await ctx.db.delete("flags", flag._id);
+    await deleteOverridesPage(ctx, args.key, null);
     return null;
   },
 });
@@ -295,11 +335,15 @@ export const setOverride = mutation({
         q.eq("key", args.key).eq("subjectRef", args.subjectRef),
       )
       .unique();
-    if (existing !== null) {
+    if (existing !== null && !isStaleOverride(existing, flag)) {
       if (!Object.is(existing.value, args.value)) {
         await ctx.db.patch("overrides", existing._id, { value: args.value });
       }
     } else {
+      if (existing !== null) {
+        // Left by a removed flag of this key and not yet cleaned up.
+        await ctx.db.delete("overrides", existing._id);
+      }
       await ctx.db.insert("overrides", {
         key: args.key,
         subjectRef: args.subjectRef,

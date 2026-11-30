@@ -131,7 +131,12 @@ remove(ctx, key: string): Promise<null>
 ```
 
 Permanently deletes a flag and all of its per-subject overrides. Throws
-`FLAG_NOT_FOUND` when no flag has that key. Unlike every other mutation it
+`FLAG_NOT_FOUND` when no flag has that key. The flag and its first 4,000
+overrides are deleted at once; any more are deleted by scheduled follow-up
+mutations, so a flag with any number of overrides can be removed. If the key is
+defined again before they finish, the old overrides never apply to the new flag
+(`evaluate` and `all` ignore an override created before its flag), and overrides
+set on the new flag are kept. Unlike every other mutation it
 accepts an empty key, so `remove(ctx, "")` deletes a flag that 0.1.0 stored with
 key `""`, and its overrides. It also accepts the keys `define` rejects since
 0.2.0 (see [Entry points](#entry-points)).
@@ -208,10 +213,11 @@ all(ctx, context?: EvalContext): Promise<Record<string, FlagEvaluation>>
 
 Evaluates every defined flag against the same context, keyed by flag key: the
 bootstrap payload for a reactive client. Overrides for `context.subjectRef` are
-applied. Unknown keys are simply absent. It throws while any stored key is not a
-valid Convex field name; `define` rejects such keys since 0.2.0, and a key
-stored earlier can be found with `list` and removed (see
-[Entry points](#entry-points)).
+applied. Unknown keys are simply absent, and so is a flag keyed `__proto__`:
+Convex drops that field name when it sends an object (use `evaluate` for it).
+It throws while any stored key is not a valid Convex field name; `define`
+rejects such keys since 0.2.0, and a key stored earlier can be found with `list`
+and removed (see [Entry points](#entry-points)).
 
 `all` returns one field per flag, and Convex limits an object to 1024 fields
 (including return values), so with more than 1024 flags `all` and `useFlags`
@@ -272,11 +278,17 @@ const rollout = {
 `context.subjectRef` is used. The subject is hashed with 32-bit FNV-1a as
 `"<flag key>:<subject>"`. Weights are relative to the sum of the positive
 weights, and may be whole numbers (for example percentages) or decimals (`0.5` /
-`0.5`); a `0` weight is never served. When every weight is a whole number, a
-subject's bucket is its hash modulo that sum; when any weight is not a whole
-number and the sum is finite, the hash modulo 1,000,000 is scaled into
-`[0, sum)` instead. Splits are filled in order, so reordering them moves
-subjects.
+`0.5`); a `0` weight is never served. When every weight is a whole number and
+they sum to at most 42,949,672 (`2^32 / 100`), a subject's bucket is its hash
+modulo that sum;
+when any weight is not a whole number, or the sum is larger (and finite), the
+hash modulo 1,000,000 is scaled into `[0, sum)` instead. Splits are filled in
+order, so reordering them moves subjects.
+
+Upgrading from 0.2.0: rollouts whose whole-number weights sum above 42,949,672
+are re-bucketed once. Before, they bucketed by the hash modulo the sum, which
+skewed them by 1% or more (`3e9` / `1e9` served about 77% / 23%) and, above
+`2^32`, served only the first split. Smaller sums keep their assignments.
 
 Upgrading from 0.1.0: rollouts whose weights are all whole numbers, and rows
 stored with an `Infinity` weight before weights were validated, bucket exactly

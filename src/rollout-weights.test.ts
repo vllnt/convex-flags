@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { pickSplit } from "./shared.js";
+import { hashString, pickSplit } from "./shared.js";
 
 const SUBJECTS = Array.from({ length: 1000 }, (_, i) => `s${i}`);
 
@@ -98,4 +98,34 @@ describe("rollout weights", () => {
       expect([pickSplit("exp", subject, even), pickSplit("color", subject, skewed)]).toEqual(expected);
     }
   });
+  test("whole-number weights summing above 2^32 serve every split in proportion", () => {
+    // `hash % total` never reaches the later splits once the sum passes the uint32 hash range.
+    const even = share("big", [
+      { value: "A", weight: 5_000_000_000 },
+      { value: "B", weight: 5_000_000_000 },
+    ]);
+    const skewed = share("big3", [
+      { value: "A", weight: 3_000_000_000 },
+      { value: "B", weight: 1_000_000_000 },
+    ]);
+    expect(even.get("A")).toBeGreaterThanOrEqual(400);
+    expect(even.get("B")).toBeGreaterThanOrEqual(400);
+    expect(skewed.get("A")).toBeGreaterThanOrEqual(680);
+    expect(skewed.get("A")).toBeLessThanOrEqual(820);
+  });
+
+  test.each([500_000, 600_000, 5_000_000, 21_474_836])(
+    "two whole-number weights of %i each (sum up to 2^32 / 100) keep their modulo bucket",
+    (weight) => {
+      // These sums were already accurate (under 1% skew); their subjects must not move.
+      const splits = [
+        { value: "A", weight },
+        { value: "B", weight },
+      ];
+      for (const subject of SUBJECTS.slice(0, 50)) {
+        const point = hashString(`ppm:${subject}`) % (2 * weight);
+        expect(pickSplit("ppm", subject, splits)).toBe(point < weight ? "A" : "B");
+      }
+    },
+  );
 });

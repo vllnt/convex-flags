@@ -1,0 +1,63 @@
+/// <reference types="vite/client" />
+import { convexTest } from "convex-test";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { api } from "./component/_generated/api.js";
+import schema from "./component/schema.js";
+
+const modules = import.meta.glob("./component/**/*.ts");
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+test("remove() deletes a flag with more overrides than one transaction can write", async () => {
+  // transactionLimits: convex-test enforces Convex's read/write limits (16k writes), so
+  // deleting all 18000 overrides in the remove transaction would fail.
+  const t = convexTest({ schema, modules, transactionLimits: true });
+  await t.mutation(api.mutations.define, { key: "beta", value: false });
+  for (let batch = 0; batch < 9; batch++) {
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 2000; i++) {
+        await ctx.db.insert("overrides", {
+          key: "beta",
+          subjectRef: `user-${batch}-${i}`,
+          value: true,
+          createdAt: 0,
+        });
+      }
+    });
+  }
+  await t.mutation(api.mutations.remove, { key: "beta" });
+  expect(await t.query(api.queries.get, { key: "beta" })).toBeNull();
+
+  // Re-defined before the follow-up batches run: overrides set on the new flag are
+  // kept, including one for a subject whose old override is not deleted yet.
+  await t.mutation(api.mutations.define, { key: "beta", value: false });
+  await t.mutation(api.mutations.setOverride, { key: "beta", subjectRef: "user-new", value: true });
+  await t.mutation(api.mutations.setOverride, { key: "beta", subjectRef: "user-8-1999", value: true });
+
+  // Before cleanup finishes, the old flag's overrides (still stored) never apply.
+  const stale = { key: "beta", context: { subjectRef: "user-5-5" } };
+  expect(await t.query(api.queries.evaluate, stale)).toEqual({ value: false, reason: "flag" });
+  expect((await t.query(api.queries.all, { context: stale.context })).beta).toEqual({
+    value: false,
+    reason: "flag",
+  });
+  expect(await t.run(async (ctx) => (await ctx.db.query("overrides").collect()).length)).toBeGreaterThan(4000);
+
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  const left = await t.run(async (ctx) =>
+    (await ctx.db.query("overrides").collect()).map((o) => o.subjectRef).sort(),
+  );
+  expect(left).toEqual(["user-8-1999", "user-new"]);
+  const context = (subjectRef: string) => ({ key: "beta", context: { subjectRef } });
+  expect(await t.query(api.queries.evaluate, context("user-0-0"))).toEqual({ value: false, reason: "flag" });
+  expect(await t.query(api.queries.evaluate, context("user-8-1999"))).toEqual({
+    value: true,
+    reason: "override",
+  });
+}, 120_000);

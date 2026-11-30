@@ -104,3 +104,37 @@ describe("a flag stored with an empty key (accepted by 0.1.0)", () => {
     );
   });
 });
+
+describe("keys named like Object.prototype members", () => {
+  test("all() and overrides treat toString, constructor and valueOf as plain keys", async () => {
+    const t = setup();
+    const keys = ["ok", "toString", "constructor", "valueOf", "hasOwnProperty"];
+    for (const key of keys) {
+      await t.mutation(api.mutations.define, { key, value: true });
+    }
+    await t.mutation(api.mutations.setOverride, { key: "ok", subjectRef: "u", value: false });
+    const flag = { value: true, reason: "flag" };
+    expect(await t.query(api.queries.all, { context: { subjectRef: "u" } })).toEqual({
+      ok: { value: false, reason: "override" },
+      toString: flag,
+      constructor: flag,
+      valueOf: flag,
+      hasOwnProperty: flag,
+    });
+    await t.mutation(api.mutations.setOverride, { key: "toString", subjectRef: "u", value: false });
+    expect((await t.query(api.queries.all, { context: { subjectRef: "u" } })).toString).toEqual({
+      value: false,
+      reason: "override",
+    });
+  });
+
+  test("a __proto__ flag still evaluates; all() leaves it out because Convex cannot send that field", async () => {
+    const t = setup();
+    await t.mutation(api.mutations.define, { key: "ok", value: true });
+    await t.mutation(api.mutations.define, { key: "__proto__", value: true });
+    expect(await t.query(api.queries.evaluate, { key: "__proto__" })).toEqual({ value: true, reason: "flag" });
+    const all = await t.query(api.queries.all, {});
+    expect(Object.keys(all)).toEqual(["ok"]);
+    expect(Object.getPrototypeOf(all)).toBe(Object.prototype);
+  });
+});
