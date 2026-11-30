@@ -61,3 +61,22 @@ test("remove() deletes a flag with more overrides than one transaction can write
     reason: "override",
   });
 }, 120_000);
+
+test("an override stored before its flag exists is ignored until setOverride sets it again", async () => {
+  // As after a data import that loads overrides before flags, or a hand-inserted row.
+  const t = convexTest(schema, modules);
+  await t.run(async (ctx) => {
+    await ctx.db.insert("overrides", { key: "beta", subjectRef: "u", value: true, createdAt: 0 });
+  });
+  await t.mutation(api.mutations.define, { key: "beta", value: false });
+  const args = { key: "beta", context: { subjectRef: "u" } };
+  expect(await t.query(api.queries.evaluate, args)).toEqual({ value: false, reason: "flag" });
+  expect((await t.query(api.queries.all, { context: args.context })).beta).toEqual({
+    value: false,
+    reason: "flag",
+  });
+
+  await t.mutation(api.mutations.setOverride, { key: "beta", subjectRef: "u", value: true });
+  expect(await t.query(api.queries.evaluate, args)).toEqual({ value: true, reason: "override" });
+  expect(await t.run(async (ctx) => (await ctx.db.query("overrides").collect()).length)).toBe(1);
+});
