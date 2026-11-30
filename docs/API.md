@@ -151,6 +151,13 @@ Forces the flag's value for one subject. The flag must exist (`FLAG_NOT_FOUND`);
 `key` and `subjectRef` must be non-empty (`INVALID_ARGUMENT`). Setting it again
 replaces the value. The value is not checked against the flag's `variants`.
 
+An override applies only if it was created after its flag (Convex's
+`_creationTime`); `evaluate` and `all` ignore an older one. Through this API
+that only happens after `remove` and a new `define` of the same key, but an
+override row stored before its flag exists, for example by a data import that
+writes `overrides` before `flags`, or a row inserted by hand, is ignored the
+same way. `setOverride` for that subject replaces the ignored row.
+
 ### `clearOverride`
 
 ```ts

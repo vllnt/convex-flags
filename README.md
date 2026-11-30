@@ -486,6 +486,12 @@ client must see it. Arguments of the wrong type (for example an object as
   more in scheduled follow-up mutations a moment later. If you `define` the same
   key again before they finish, the old overrides never apply to it (an override
   created before its flag is ignored), and overrides set on the new flag are kept.
+- An override applies only if it was created after its flag (Convex's
+  `_creationTime`). Through this package that always holds, but an override row
+  stored before its flag exists, for example by a data import that writes
+  `overrides` before `flags`, or a row inserted by hand, is ignored by `evaluate`
+  and `all` (so `useFlags`). Call `setOverride` for that subject once the flag
+  exists: it replaces the ignored row. `clearOverride` and `remove` still delete it.
 - Every management call rejects an empty key except `remove`: 0.1.0 stored
   flags with key `""`, and `remove(ctx, "")` deletes such a flag and its
   overrides (or throws `FLAG_NOT_FOUND` when there is none). `get`, `evaluate`,
