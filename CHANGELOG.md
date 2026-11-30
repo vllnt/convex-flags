@@ -14,8 +14,9 @@ All notable changes to this project are documented here. The format is based on
 - A rule or rollout on an attribute named like an object member, such as `constructor` or
   `toString`, now treats it as missing when the context does not set it, as documented. Before, it
   matched `neq` / `nin` for everyone and put every subject in the same rollout bucket.
-- Rollouts whose whole-number weights sum above 1,000,000 now bucket in proportion. Before, they
-  were skewed, and above `2^32` served only the first split. These rollouts are re-bucketed once.
+- Rollouts whose whole-number weights sum above 42,949,672 (`2^32 / 100`) now bucket in
+  proportion. Before, they were skewed by 1% or more, and above `2^32` served only the first split.
+  These rollouts are re-bucketed once; smaller sums keep their assignments.
 - `remove` now works for a flag with any number of overrides: it deletes the flag and the first
   4,000 overrides at once and the rest in scheduled follow-up mutations. Before, a flag with more
   than about 16,000 overrides could not be removed.

@@ -278,15 +278,16 @@ const rollout = {
 `"<flag key>:<subject>"`. Weights are relative to the sum of the positive
 weights, and may be whole numbers (for example percentages) or decimals (`0.5` /
 `0.5`); a `0` weight is never served. When every weight is a whole number and
-they sum to at most 1,000,000, a subject's bucket is its hash modulo that sum;
+they sum to at most 42,949,672 (`2^32 / 100`), a subject's bucket is its hash
+modulo that sum;
 when any weight is not a whole number, or the sum is larger (and finite), the
 hash modulo 1,000,000 is scaled into `[0, sum)` instead. Splits are filled in
 order, so reordering them moves subjects.
 
-Upgrading from 0.2.0: rollouts whose whole-number weights sum above 1,000,000
+Upgrading from 0.2.0: rollouts whose whole-number weights sum above 42,949,672
 are re-bucketed once. Before, they bucketed by the hash modulo the sum, which
-skewed them (`3e9` / `1e9` served about 70% / 30%) and, above `2^32`, served only
-the first split.
+skewed them by 1% or more (`3e9` / `1e9` served about 77% / 23%) and, above
+`2^32`, served only the first split. Smaller sums keep their assignments.
 
 Upgrading from 0.1.0: rollouts whose weights are all whole numbers, and rows
 stored with an `Infinity` weight before weights were validated, bucket exactly

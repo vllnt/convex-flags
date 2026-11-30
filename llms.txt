@@ -15,8 +15,8 @@ Evaluation order: per-subject override, archived (serves the base value with
 reason `disabled`), targeting rules in order, flag-level rollout, base value.
 Rollouts bucket by the 32-bit FNV-1a hash of `<flag key>:<subject>`, where the
 subject is `subjectRef` or the `by` attribute; whole-number weights summing to
-at most 1,000,000 use the hash modulo the sum, other weights the hash modulo
-1,000,000 scaled to the sum. An unknown key returns the
+at most 42,949,672 (2^32 / 100) use the hash modulo the sum, other weights the
+hash modulo 1,000,000 scaled to the sum. An unknown key returns the
 caller `default` (reason `default`) or `false` (reason `unknown`) and never
 throws. `update`, `enable`, `disable`, `archive`, `restore`, `remove` and
 `setOverride` throw a plain `Error` whose message contains `FLAG_NOT_FOUND` for

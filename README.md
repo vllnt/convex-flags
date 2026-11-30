@@ -451,12 +451,12 @@ client must see it. Arguments of the wrong type (for example an object as
   splits of different flags. Renaming the key, reordering splits or changing
   weights can move subjects.
 - Weights are relative to the sum of the positive weights; a `0` weight is never
-  served. With whole-number weights that sum to at most 1,000,000 the bucket is
-  `hash % sum`; when any weight is not a whole number, or the sum is larger,
-  `hash % 1,000,000` is scaled into `[0, sum)`. Rollouts whose whole-number
-  weights sum above 1,000,000 bucketed by `hash % sum` in 0.2.0 and earlier, which
-  skewed them and, above `2^32`, served only the first split; they are
-  re-bucketed once.
+  served. With whole-number weights that sum to at most 42,949,672 (`2^32 / 100`)
+  the bucket is `hash % sum`; when any weight is not a whole number, or the sum
+  is larger, `hash % 1,000,000` is scaled into `[0, sum)`. Rollouts whose
+  whole-number weights sum above 42,949,672 bucketed by `hash % sum` in 0.2.0 and
+  earlier, which skewed them by 1% or more and, above `2^32`, served only the
+  first split; they are re-bucketed once. Smaller sums keep their assignments.
 - Upgrading from 0.1.0: rollouts with a non-whole-number weight are re-bucketed
   once, so some of their subjects change value. In 0.1.0 weights such as `0.5` /
   `0.5` sent every subject to the first split. Rollouts whose weights are all

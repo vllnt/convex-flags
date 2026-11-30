@@ -175,22 +175,27 @@ export function hashString(input: string): number {
 }
 
 /** Bucket count used when a rollout has a fractional weight, or whole-number
- * weights summing above it. */
+ * weights summing above `MODULO_MAX_TOTAL`. */
 const FRACTIONAL_RESOLUTION = 1_000_000;
+
+/** Largest whole-number weight sum still bucketed by `hash % total`: up to here
+ * the uint32 hash wraps unevenly by less than 1% (`total / 2 ** 32`), so those
+ * assignments stay as they were. */
+const MODULO_MAX_TOTAL = 2 ** 32 / 100;
 
 /**
  * Deterministically pick a split's value by hashing `flagKey:subject` across the
  * cumulative weights. Returns `null` when no split has positive weight.
  *
- * All-integer weights summing to at most `FRACTIONAL_RESOLUTION` bucket by
+ * All-integer weights summing to at most `MODULO_MAX_TOTAL` bucket by
  * `hash % total` (the original scheme, kept so existing assignments never move).
  * An infinite total, from a legacy `Infinity` weight stored before weights were
  * validated, also takes that path, even beside a decimal weight, so it keeps its
  * 0.1.0 result. Otherwise the hash maps to one of `FRACTIONAL_RESOLUTION` slots
  * scaled into `[0, total)` instead: `hash % total` would send every subject to
- * the first split when, say, `0.5 + 0.5` sums to `1`, and skews or ignores the
- * later splits when whole-number weights sum near or above `2 ** 32` (the hash
- * range).
+ * the first split when, say, `0.5 + 0.5` sums to `1`, and skews (by 1% or more)
+ * or ignores the later splits when whole-number weights sum near or above
+ * `2 ** 32` (the hash range).
  * A modulo (not `hash / 2 ** 32`) keeps subjects that differ only in their last
  * characters spread out, as FNV-1a's high bits barely move for them.
  */
@@ -207,7 +212,7 @@ export function pickSplit(
   const hash = hashString(`${flagKey}:${subject}`);
   const integral =
     !Number.isFinite(total) ||
-    (total <= FRACTIONAL_RESOLUTION && positive.every((split) => Number.isInteger(split.weight)));
+    (total <= MODULO_MAX_TOTAL && positive.every((split) => Number.isInteger(split.weight)));
   const point = integral
     ? hash % total
     : ((hash % FRACTIONAL_RESOLUTION) / FRACTIONAL_RESOLUTION) * total;
