@@ -23,8 +23,8 @@ All notable changes to this project are documented here. The format is based on
   finishes, the old overrides never apply to the new flag: `evaluate`, `all` and `setOverride`
   ignore an override created before its flag.
 - Docs: README Limits and gotchas and `docs/API.md` now say that an override stored before its
-  flag exists, for example by a data import or a hand-inserted row, is ignored by `evaluate` and
-  `all`, and that `setOverride` replaces it.
+  flag exists, for example by a data import that assigns new creation times or a hand-inserted
+  row, is ignored by `evaluate` and `all`, and that `setOverride` replaces it.
 
 ## [0.2.0] - 2026-11-28
 

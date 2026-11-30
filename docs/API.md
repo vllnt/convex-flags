@@ -155,8 +155,8 @@ An override applies only if it was created after its flag (Convex's
 `_creationTime`); `evaluate` and `all` ignore an older one. Through this API
 that only happens after `remove` and a new `define` of the same key, but an
 override row stored before its flag exists, for example by a data import that
-writes `overrides` before `flags`, or a row inserted by hand, is ignored the
-same way. `setOverride` for that subject replaces the ignored row.
+assigns new creation times and writes `overrides` before `flags`, or a row
+inserted by hand, is ignored the same way. `setOverride` for that subject replaces the ignored row.
 
 ### `clearOverride`
 
