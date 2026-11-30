@@ -17,9 +17,10 @@ All notable changes to this project are documented here. The format is based on
 - Rollouts whose whole-number weights sum above 42,949,672 (`2^32 / 100`) now bucket in
   proportion. Before, they were skewed by 1% or more, and above `2^32` served only the first split.
   These rollouts are re-bucketed once; smaller sums keep their assignments.
-- `remove` now works for a flag with any number of overrides: it deletes the flag and the first
-  4,000 overrides at once and the rest in scheduled follow-up mutations. Before, a flag with more
-  than about 16,000 overrides could not be removed. If the key is defined again before cleanup
+- `remove` now works for a flag with any number of overrides, of any size: it deletes the flag and
+  the first 4,000 overrides (or about 4 MiB of them, if that comes first) at once and the rest in
+  scheduled follow-up mutations. Before, a flag with more than about 16,000 overrides, or with
+  overrides too large in total for Convex's 16 MiB read limit, could not be removed. If the key is defined again before cleanup
   finishes, the old overrides never apply to the new flag: `evaluate`, `all` and `setOverride`
   ignore an override created before its flag.
 - Docs: README Limits and gotchas and `docs/API.md` now say that an override stored before its

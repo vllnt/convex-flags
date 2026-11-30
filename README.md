@@ -482,8 +482,9 @@ client must see it. Arguments of the wrong type (for example an object as
 - Writes that change nothing are skipped, so `updatedAt` stays and subscribed
   queries do not re-run.
 - `clearOverride` on a missing override or flag does nothing. `remove` deletes
-  the flag's overrides too: the flag and the first 4,000 overrides at once, any
-  more in scheduled follow-up mutations a moment later. If you `define` the same
+  the flag's overrides too: the flag and the first 4,000 overrides (or about
+  4 MiB of them, if that comes first) at once, any more in scheduled follow-up
+  mutations a moment later. If you `define` the same
   key again before they finish, the old overrides never apply to it (an override
   created before its flag is ignored), and overrides set on the new flag are kept.
 - An override applies only if it was created after its flag (Convex's

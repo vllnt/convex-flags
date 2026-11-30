@@ -258,9 +258,18 @@ export const restore = mutation({
   },
 });
 
-/** Overrides deleted per transaction, well inside Convex's per-function read
- * and write limits. */
+/** Most overrides read per transaction, well inside Convex's per-function
+ * document read and write counts. */
 const OVERRIDE_BATCH = 4000;
+
+/**
+ * Most bytes of overrides one page reads. Override values and subject refs have
+ * no size cap, so the page also ends once it has read this much: Convex then
+ * returns at most this plus one row (at most 1 MiB, its document limit),
+ * whatever it prefetches. Deleting a row reads it again, so a transaction reads
+ * at most about 10 MiB and writes about 5 MiB, under Convex's 16 MiB limits.
+ */
+const OVERRIDE_PAGE_BYTES = 4 * 1024 * 1024;
 
 /**
  * Delete one page of a removed flag's overrides, and schedule the next page if
@@ -276,7 +285,11 @@ async function deleteOverridesPage(
   const page = await ctx.db
     .query("overrides")
     .withIndex("by_key_subject", (q) => q.eq("key", key))
-    .paginate({ cursor, numItems: OVERRIDE_BATCH });
+    .paginate({
+      cursor,
+      numItems: OVERRIDE_BATCH,
+      maximumBytesRead: OVERRIDE_PAGE_BYTES,
+    });
   for (const override of page.page) {
     if (isStaleOverride(override, flag)) {
       await ctx.db.delete("overrides", override._id);
@@ -303,8 +316,9 @@ export const removeOverrides = internalMutation({
 /** Permanently delete a flag and any per-subject overrides it owns. An empty
  * key is accepted (unlike every other mutation) so a row stored with key `""`
  * before keys were validated can still be deleted. The flag row and the first
- * `OVERRIDE_BATCH` overrides go at once; any more are deleted by scheduled
- * follow-up mutations, so a flag with any number of overrides can be removed. */
+ * `OVERRIDE_BATCH` overrides, or `OVERRIDE_PAGE_BYTES` of them if that comes
+ * first, go at once; any more are deleted by scheduled follow-up mutations, so
+ * a flag with any number of overrides, of any size, can be removed. */
 export const remove = mutation({
   args: { key: v.string() },
   returns: v.null(),

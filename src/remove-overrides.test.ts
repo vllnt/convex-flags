@@ -80,3 +80,29 @@ test("an override stored before its flag exists is ignored until setOverride set
   expect(await t.query(api.queries.evaluate, args)).toEqual({ value: true, reason: "override" });
   expect(await t.run(async (ctx) => (await ctx.db.query("overrides").collect()).length)).toBe(1);
 });
+
+test("remove() deletes large overrides without hitting the read limit", async () => {
+  // 4,000 overrides of about 5 KB hold about 20 MB, more than Convex's 16 MiB read limit
+  // for one transaction, but no more rows than one remove transaction takes.
+  const t = convexTest({ schema, modules, transactionLimits: true });
+  await t.mutation(api.mutations.define, { key: "beta", value: "" });
+  const value = "x".repeat(5_000);
+  for (let batch = 0; batch < 4; batch++) {
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 1000; i++) {
+        await ctx.db.insert("overrides", {
+          key: "beta",
+          subjectRef: `user-${batch}-${i}`,
+          value,
+          createdAt: 0,
+        });
+      }
+    });
+  }
+  await t.mutation(api.mutations.remove, { key: "beta" });
+  expect(await t.query(api.queries.get, { key: "beta" })).toBeNull();
+  // The first transaction stopped at its byte budget; follow-ups delete the rest.
+  expect(await t.run(async (ctx) => await ctx.db.query("overrides").first())).not.toBeNull();
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  expect(await t.run(async (ctx) => await ctx.db.query("overrides").first())).toBeNull();
+}, 120_000);
