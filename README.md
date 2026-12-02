@@ -456,7 +456,9 @@ client must see it. Arguments of the wrong type (for example an object as
   is larger, `hash % 1,000,000` is scaled into `[0, sum)`. Rollouts whose
   whole-number weights sum above 42,949,672 bucketed by `hash % sum` in 0.2.0 and
   earlier, which skewed them by 1% or more and, above `2^32`, served only the
-  first split; they are re-bucketed once. Smaller sums keep their assignments.
+  splits that cover the first `2^32` of the sum; they are re-bucketed once
+  (pin a subject with `setOverride` before upgrading to keep its value).
+  Smaller sums keep their assignments.
 - Upgrading from 0.1.0: rollouts with a non-whole-number weight are re-bucketed
   once, so some of their subjects change value. In 0.1.0 weights such as `0.5` /
   `0.5` sent every subject to the first split. Rollouts whose weights are all
