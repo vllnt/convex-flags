@@ -296,7 +296,9 @@ order, so reordering them moves subjects.
 Upgrading from 0.2.0: rollouts whose whole-number weights sum above 42,949,672
 are re-bucketed once. Before, they bucketed by the hash modulo the sum, which
 skewed them by 1% or more (`3e9` / `1e9` served about 77% / 23%) and, above
-`2^32`, served only the first split. Smaller sums keep their assignments.
+`2^32`, served only the splits that cover the first `2^32` of the sum. Smaller
+sums keep their assignments. To keep a subject's value, pin it with
+`setOverride` before upgrading.
 
 Upgrading from 0.1.0: rollouts whose weights are all whole numbers, and rows
 stored with an `Infinity` weight before weights were validated, bucket exactly
