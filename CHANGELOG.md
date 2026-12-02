@@ -32,6 +32,8 @@ All notable changes to this project are documented here. The format is based on
 - Privacy check: same result on macOS as on Linux (unsupported pattern forms are refused instead of
   silently missing); scripts run on macOS bash 3.2; CI fails red on an invalid private-pattern
   secret line. No effect on the published package.
+- The dev-only minimatch override moves to 11.0.9 (fixes GHSA-cf2h-pxjq-68xw in dev tooling; the
+  published package is unchanged).
 
 ## [0.2.0] - 2026-11-28
 
