@@ -23,7 +23,9 @@ All notable changes to this project are documented here. The format is based on
   scheduled follow-up mutations. Before, a flag with more than about 16,000 overrides, or with
   overrides too large in total for Convex's 16 MiB read limit, could not be removed. If the key is defined again before cleanup
   finishes, the old overrides never apply to the new flag: `evaluate`, `all` and `setOverride`
-  ignore an override created before its flag.
+  ignore an override created before its flag. Before rolling back to 0.2.0, let pending cleanup
+  finish (it runs within seconds): 0.2.0 has neither the follow-up mutation nor that check, so the
+  follow-ups would fail and the old overrides left would apply to a re-defined key.
 - Docs: README Limits and gotchas and `docs/API.md` now say that an override stored before its
   flag exists, for example by a data import that assigns new creation times or a hand-inserted
   row, is ignored by `evaluate` and `all`, and that `setOverride` replaces it.
