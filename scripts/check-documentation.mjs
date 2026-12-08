@@ -351,7 +351,7 @@ function checkExport({ headings, table }, { checker, entry }, item) {
 
 /**
  * For each exported standalone function, a module that declares the
- * signature shown under its docs/API.md heading and asserts it is the same
+ * signature shown under its docs/API.md heading and asserts that this is the same
  * type as the real export. Class methods are not covered: their `ctx`
  * parameter types are not exported, so docs cannot spell them out.
  * @param {string} reference docs/API.md @param {string} packageName @param {Entry[]} entries
@@ -469,13 +469,12 @@ function checkBacklinks(installed, texts) {
 
 /**
  * Docs cover every export of every entry point; the main entry links its page.
- * Returns the signature modules for the caller to compile.
+ * Returns the entries for the signature checks.
  * @param {string} consumer
  * @param {{ exports: Record<string, unknown>, name: string }} metadata
  * @param {Documented} documented
- * @param {string} reference docs/API.md
  */
-function checkApi(consumer, metadata, documented, reference) {
+function checkApi(consumer, metadata, documented) {
   const keys = Object.keys(metadata.exports).filter(
     (key) => key !== "./package.json" && !key.endsWith(".js"),
   );
@@ -487,7 +486,7 @@ function checkApi(consumer, metadata, documented, reference) {
   });
   const name = metadata.name.split("/").at(-1) ?? metadata.name;
   checkSee(entries, `${OSS}/packages/${name}`);
-  return signatureChecks(reference, metadata.name, entries);
+  return entries;
 }
 
 /**
@@ -518,7 +517,7 @@ function checkIdentity(texts, parts, metadata) {
   const title = readme.indexOf("\n");
   const intro = readme
     .slice(title, readme.indexOf("\n## ", title))
-    .replace(
+    .replaceAll(
       /!\[[^\]]*\]\(https:\/\/raw\.githubusercontent\.com\/vllnt\/[^)]+\/\.github\/assets\/thumbnail\.png\)/g,
       "",
     )
@@ -570,18 +569,11 @@ export function checkDocumentation(installed, consumer) {
   checkIdentity(texts, parts, metadata);
   checkTop(readme, metadata.name);
   checkLinks(installed, texts);
-  const signatures = checkApi(
-    consumer,
-    metadata,
-    {
-      headings: anchors(reference),
-      table: section(parts, "API")
-        .body.split("\n")
-        .filter((line) => line.startsWith("|"))
-        .join("\n"),
-    },
-    reference,
-  );
+  const entries = checkApi(consumer, metadata, {
+    headings: anchors(reference),
+    table: tableRows(section(parts, "API").body),
+  });
+  const signatures = signatureChecks(reference, metadata.name, entries);
   checkErrorCodes(
     installed,
     section(parts, "Errors and fixes").body,
@@ -590,6 +582,14 @@ export function checkDocumentation(installed, consumer) {
   checkLlms(String(texts["llms.txt"]), name);
   checkBacklinks(installed, texts);
   return [...checkCode(texts), ...signatures];
+}
+
+/** The Markdown table rows of a section body. @param {string} body */
+function tableRows(body) {
+  return body
+    .split("\n")
+    .filter((line) => line.startsWith("|"))
+    .join("\n");
 }
 
 /**

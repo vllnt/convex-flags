@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+
 import { flagFields } from "./component/validators.js";
 import { evaluateFlag, withStatus } from "./shared.js";
 
@@ -14,8 +15,8 @@ describe("status backward compatibility (#5)", () => {
 
   test("a flag with no `status` is evaluated as active, not disabled", () => {
     expect(evaluateFlag("legacy", { value: true }, {})).toEqual({
-      value: true,
       reason: "flag",
+      value: true,
     });
   });
 
@@ -23,21 +24,27 @@ describe("status backward compatibility (#5)", () => {
     expect(
       evaluateFlag(
         "legacy",
-        { value: "BASE", rules: [{ conditions: [], value: "RULE" }] },
+        { rules: [{ conditions: [], value: "RULE" }], value: "BASE" },
         {},
       ),
-    ).toEqual({ value: "RULE", reason: "rule" });
+    ).toEqual({ reason: "rule", value: "RULE" });
   });
 
   test("an explicitly archived flag is still disabled", () => {
-    expect(evaluateFlag("k", { value: "BASE", status: "archived" }, {})).toEqual({
-      value: "BASE",
+    expect(
+      evaluateFlag("k", { status: "archived", value: "BASE" }, {}),
+    ).toEqual({
       reason: "disabled",
+      value: "BASE",
     });
   });
 
   test("withStatus materializes an absent status as active for returned docs", () => {
-    const legacyRow: { key: string; value: boolean; status?: "active" | "archived" } = {
+    const legacyRow: {
+      key: string;
+      status?: "active" | "archived";
+      value: boolean;
+    } = {
       key: "legacy",
       value: true,
     };
@@ -45,7 +52,7 @@ describe("status backward compatibility (#5)", () => {
   });
 
   test("withStatus preserves an explicit status", () => {
-    const archivedRow = { key: "k", value: true, status: "archived" as const };
+    const archivedRow = { key: "k", status: "archived" as const, value: true };
     expect(withStatus(archivedRow).status).toBe("archived");
   });
 });

@@ -63,7 +63,7 @@ writing code. The links below to `./` paths are files inside the installed packa
 
 Repository files, not bundled in the package; they track `main`.
 
-- [Example component wrapper](https://github.com/vllnt/convex-flags/blob/main/example/convex/example.ts): Host-app wrapper functions
+- [Example host functions](https://github.com/vllnt/convex-flags/blob/main/example/convex/mutations.ts): Host-app wrapper mutations; queries sit in `queries.ts` next to it
 - [Example tests](https://github.com/vllnt/convex-flags/blob/main/example/convex/example.test.ts): Simulated usage coverage with `convex-test`
 - [Contributing](https://github.com/vllnt/convex-flags/blob/main/CONTRIBUTING.md): Development setup, validation commands, release workflow
 - [Security Policy](https://github.com/vllnt/convex-flags/blob/main/SECURITY.md): Vulnerability reporting policy

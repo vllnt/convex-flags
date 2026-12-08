@@ -1,18 +1,12 @@
-import convex from "@vllnt/eslint-config/convex";
+import { convexNode } from "@vllnt/eslint-config/convex-node";
 
 export default [
-  { ignores: ["example/**", "dist/**", "src/component/_generated/**", "coverage/**"] },
-  ...convex,
-  // Exempt config, validator, and schema files from strict naming rules
+  { ignores: ["dist/**", "coverage/**"] },
+  ...convexNode,
   {
-    files: [
-      "src/component/convex.config.ts",
-      "src/component/validators.ts",
-      "src/component/schema.ts",
-    ],
-    rules: {
-      "convex-rules/standard-filenames": "off",
-      "convex-rules/namespace-separation": "off",
+    // Scripts, the example app and config files sit outside the build tsconfig.
+    languageOptions: {
+      parserOptions: { project: "./tsconfig.lint.json", projectService: false },
     },
   },
 ];

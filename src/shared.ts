@@ -13,18 +13,18 @@
  * branch on the reason without parsing prose.
  */
 export const EVAL_REASON = {
-  /** Served the flag's fallthrough value — no rule or rollout matched. */
-  flag: "flag",
-  /** A targeting rule matched and served a fixed value. */
-  rule: "rule",
-  /** A percentage rollout deterministically assigned the value. */
-  rollout: "rollout",
-  /** A per-subject override forced the value. */
-  override: "override",
-  /** The flag is archived; targeting was skipped and its base value served. */
-  disabled: "disabled",
   /** Unknown key; the caller-supplied default was served. */
   default: "default",
+  /** The flag is archived; targeting was skipped and its base value served. */
+  disabled: "disabled",
+  /** Served the flag's fallthrough value — no rule or rollout matched. */
+  flag: "flag",
+  /** A per-subject override forced the value. */
+  override: "override",
+  /** A percentage rollout deterministically assigned the value. */
+  rollout: "rollout",
+  /** A targeting rule matched and served a fixed value. */
+  rule: "rule",
   /** Unknown key and no caller default; the safe default (`false`) was served. */
   unknown: "unknown",
 } as const;
@@ -36,84 +36,81 @@ export type EvalReason = (typeof EVAL_REASON)[keyof typeof EVAL_REASON];
  * A flag/variant value. Typed primitives only — never `v.any()`. JSON-object
  * variants are a documented future last resort (tracked in the roadmap).
  */
-export type VariantValue = boolean | string | number;
+export type VariantValue = boolean | number | string;
 
 /** An attribute value usable in a targeting comparison. */
-export type AttributeValue = boolean | string | number;
+export type AttributeValue = boolean | number | string;
 
 /**
  * Host-supplied, per-evaluation context. Opaque to the component: the host owns
  * what `subjectRef` and the attribute names/values mean.
  */
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- interface vs type alias is part of the published .d.ts; changing it waits for the next major
 export interface EvalContext {
-  /** Stable identifier used for rollout bucketing (e.g. a user or session ref). */
-  subjectRef?: string;
   /** Targeting attributes, keyed by host-chosen names. */
   attributes?: Record<string, AttributeValue>;
+  /** Stable identifier used for rollout bucketing (e.g. a user or session ref). */
+  subjectRef?: string;
 }
 
 /** Result of evaluating a single flag. */
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- interface vs type alias is part of the published .d.ts; changing it waits for the next major
 export interface FlagEvaluation {
-  value: VariantValue;
   reason: EvalReason;
+  value: VariantValue;
 }
 
 /** Comparison operators available to a targeting condition. */
 export type ConditionOp =
-  | "eq"
-  | "neq"
-  | "in"
-  | "nin"
-  | "contains"
-  | "gt"
-  | "gte"
-  | "lt"
-  | "lte";
+  "contains" | "eq" | "gt" | "gte" | "in" | "lt" | "lte" | "neq" | "nin";
 
 /** One targeting condition: `<attribute> <op> <values>`. */
-export interface Condition {
+export type Condition = {
   attribute: string;
   op: ConditionOp;
   values: AttributeValue[];
-}
+};
 
 /** One weighted entry in a rollout's distribution. */
-export interface Split {
+export type Split = {
   value: VariantValue;
   /** Relative weight; normalized across the rollout's splits. */
   weight: number;
-}
+};
 
 /** A deterministic weighted distribution across variant values. */
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- interface vs type alias is part of the published .d.ts; changing it waits for the next major
 export interface Rollout {
-  splits: Split[];
   /** Context attribute to bucket by; defaults to `subjectRef` when omitted. */
   by?: string;
+  splits: Split[];
 }
 
 /** A declared variant (metadata for tooling / labels). */
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- interface vs type alias is part of the published .d.ts; changing it waits for the next major
 export interface Variant {
-  value: VariantValue;
   label?: string;
+  value: VariantValue;
 }
 
 /**
  * A targeting rule. All `conditions` must match (AND); rules are evaluated in
  * order and the first match wins. The outcome is a fixed `value` or a `rollout`.
  */
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- interface vs type alias is part of the published .d.ts; changing it waits for the next major
 export interface Rule {
   conditions: Condition[];
-  value?: VariantValue;
   rollout?: Rollout;
+  value?: VariantValue;
 }
 
 /** The evaluatable shape of a stored flag (the engine's input). */
-export interface EvaluableFlag {
-  value: VariantValue;
-  status?: "active" | "archived";
-  rules?: Rule[];
+export type EvaluableFlag = {
   rollout?: Rollout;
-}
+  rules?: Rule[];
+  status?: "active" | "archived";
+  value: VariantValue;
+};
 
 /** Operator implementations. A table (not a switch) so there is no unreachable
  * default branch — every operator resolves to one of these. */
@@ -121,27 +118,38 @@ const OPERATORS: Record<
   ConditionOp,
   (actual: AttributeValue, values: AttributeValue[]) => boolean
 > = {
-  eq: (actual, values) => actual === values[0],
-  neq: (actual, values) => actual !== values[0],
-  in: (actual, values) => values.includes(actual),
-  nin: (actual, values) => !values.includes(actual),
   contains: (actual, values) =>
     typeof actual === "string" &&
     typeof values[0] === "string" &&
     actual.includes(values[0]),
+  eq: (actual, values) => actual === values[0],
   gt: (actual, values) =>
-    typeof actual === "number" && typeof values[0] === "number" && actual > values[0],
+    typeof actual === "number" &&
+    typeof values[0] === "number" &&
+    actual > values[0],
   gte: (actual, values) =>
-    typeof actual === "number" && typeof values[0] === "number" && actual >= values[0],
+    typeof actual === "number" &&
+    typeof values[0] === "number" &&
+    actual >= values[0],
+  in: (actual, values) => values.includes(actual),
   lt: (actual, values) =>
-    typeof actual === "number" && typeof values[0] === "number" && actual < values[0],
+    typeof actual === "number" &&
+    typeof values[0] === "number" &&
+    actual < values[0],
   lte: (actual, values) =>
-    typeof actual === "number" && typeof values[0] === "number" && actual <= values[0],
+    typeof actual === "number" &&
+    typeof values[0] === "number" &&
+    actual <= values[0],
+  neq: (actual, values) => actual !== values[0],
+  nin: (actual, values) => !values.includes(actual),
 };
 
 /** Read an attribute the context itself carries. An inherited name such as
  * `constructor` or `toString` is missing, not an `Object.prototype` member. */
-function attributeOf(context: EvalContext, name: string): AttributeValue | undefined {
+function attributeOf(
+  context: EvalContext,
+  name: string,
+): AttributeValue | undefined {
   const attributes = context.attributes;
   return attributes !== undefined && Object.hasOwn(attributes, name)
     ? attributes[name]
@@ -158,20 +166,29 @@ function matchesCondition(condition: Condition, context: EvalContext): boolean {
   return OPERATORS[condition.op](actual, condition.values);
 }
 
-/** Do all of a rule's conditions hold? An empty condition list always matches
+/** Does every condition of a rule hold? An empty condition list always matches
  * (a catch-all rule). */
 function matchesRule(rule: Rule, context: EvalContext): boolean {
-  return rule.conditions.every((condition) => matchesCondition(condition, context));
+  return rule.conditions.every((condition) =>
+    matchesCondition(condition, context),
+  );
 }
+
+/** FNV-1a 32-bit offset basis, 0x811C9DC5. */
+const FNV_OFFSET_BASIS = 2_166_136_261;
 
 /** Deterministic 32-bit FNV-1a hash of a string → uint32. */
 export function hashString(input: string): number {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < input.length; i++) {
-    hash ^= input.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return hash >>> 0;
+  const units = Array.from({ length: input.length }, (_, index) =>
+    // eslint-disable-next-line unicorn/prefer-code-point -- the hash runs over UTF-16 code units; code points would move existing rollout assignments
+    input.charCodeAt(index),
+  );
+  return (
+    units.reduce(
+      (hash, unit) => Math.imul(hash ^ unit, 0x01_00_01_93),
+      FNV_OFFSET_BASIS,
+    ) >>> 0
+  );
 }
 
 /** Bucket count used when a rollout has a fractional weight, or whole-number
@@ -185,7 +202,7 @@ const MODULO_MAX_TOTAL = 2 ** 32 / 100;
 
 /**
  * Deterministically pick a split's value by hashing `flagKey:subject` across the
- * cumulative weights. Returns `null` when no split has positive weight.
+ * cumulative weights. Returns `undefined` when no split has positive weight.
  *
  * All-integer weights summing to at most `MODULO_MAX_TOTAL` bucket by
  * `hash % total` (the original scheme, kept so existing assignments never move).
@@ -197,56 +214,55 @@ const MODULO_MAX_TOTAL = 2 ** 32 / 100;
  * or ignores the later splits when whole-number weights sum near or above
  * `2 ** 32` (the hash range).
  * A modulo (not `hash / 2 ** 32`) keeps subjects that differ only in their last
- * characters spread out, as FNV-1a's high bits barely move for them.
+ * characters spread out, as FNV-1a's high bits change little for them.
  */
 export function pickSplit(
   flagKey: string,
   subject: string,
   splits: Split[],
-): VariantValue | null {
+): undefined | VariantValue {
   const positive = splits.filter((split) => split.weight > 0);
   const total = positive.reduce((sum, split) => sum + split.weight, 0);
   if (total === 0) {
-    return null;
+    return undefined;
   }
   const hash = hashString(`${flagKey}:${subject}`);
   const integral =
     !Number.isFinite(total) ||
-    (total <= MODULO_MAX_TOTAL && positive.every((split) => Number.isInteger(split.weight)));
+    (total <= MODULO_MAX_TOTAL &&
+      positive.every((split) => Number.isInteger(split.weight)));
   const point = integral
     ? hash % total
     : ((hash % FRACTIONAL_RESOLUTION) / FRACTIONAL_RESOLUTION) * total;
   let cumulative = 0;
-  let chosen: VariantValue | null = null;
-  for (const split of positive) {
+  return positive.find((split) => {
     cumulative += split.weight;
-    if (chosen === null && point < cumulative) {
-      chosen = split.value;
-    }
-  }
-  return chosen;
+    return point < cumulative;
+  })?.value;
 }
 
-/** Resolve a rollout to a value, or `null` if it cannot bucket (no rollout, no
+/** Resolve a rollout to a value, or `undefined` if it cannot bucket (no rollout, no
  * bucketing subject, or no positive-weight split). */
 function resolveRollout(
   flagKey: string,
   rollout: Rollout | undefined,
   context: EvalContext,
-): VariantValue | null {
+): undefined | VariantValue {
   if (rollout === undefined) {
-    return null;
+    return undefined;
   }
   const subject =
-    rollout.by !== undefined ? attributeOf(context, rollout.by) : context.subjectRef;
+    rollout.by === undefined
+      ? context.subjectRef
+      : attributeOf(context, rollout.by);
   if (subject === undefined) {
-    return null;
+    return undefined;
   }
   return pickSplit(flagKey, String(subject), rollout.splits);
 }
 
 /**
- * Evaluate a flag against context. Pure — given the same flag document and
+ * Resolve a flag's value and reason for a context. Pure — given the same flag document and
  * context it always returns the same result.
  */
 export function evaluateFlag(
@@ -255,25 +271,21 @@ export function evaluateFlag(
   context: EvalContext,
 ): FlagEvaluation {
   if (flag.status === "archived") {
-    return { value: flag.value, reason: EVAL_REASON.disabled };
+    return { reason: EVAL_REASON.disabled, value: flag.value };
   }
-  for (const rule of flag.rules ?? []) {
-    if (matchesRule(rule, context)) {
-      if (rule.value !== undefined) {
-        return { value: rule.value, reason: EVAL_REASON.rule };
-      }
-      const picked = resolveRollout(flagKey, rule.rollout, context);
-      if (picked !== null) {
-        return { value: picked, reason: EVAL_REASON.rollout };
-      }
-      return { value: flag.value, reason: EVAL_REASON.flag };
-    }
+  const rule = flag.rules?.find((candidate) => matchesRule(candidate, context));
+  if (rule?.value !== undefined) {
+    return { reason: EVAL_REASON.rule, value: rule.value };
   }
-  const picked = resolveRollout(flagKey, flag.rollout, context);
-  if (picked !== null) {
-    return { value: picked, reason: EVAL_REASON.rollout };
+  const picked = resolveRollout(
+    flagKey,
+    rule === undefined ? flag.rollout : rule.rollout,
+    context,
+  );
+  if (picked !== undefined) {
+    return { reason: EVAL_REASON.rollout, value: picked };
   }
-  return { value: flag.value, reason: EVAL_REASON.flag };
+  return { reason: EVAL_REASON.flag, value: flag.value };
 }
 
 /**
@@ -285,7 +297,7 @@ export function evaluateFlag(
  */
 export function isStaleOverride(
   override: { _creationTime: number },
-  flag: { _creationTime: number } | null,
+  flag: null | { _creationTime: number },
 ): boolean {
   return flag === null || override._creationTime < flag._creationTime;
 }
