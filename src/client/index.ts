@@ -3,10 +3,12 @@ import type {
   FunctionReference,
   FunctionReturnType,
 } from "convex/server";
+
 import type {
   EvalContext,
   EvalOptions,
   FlagDefinition,
+  // eslint-disable-next-line unicorn/prevent-abbreviations -- published type name; the emitted .d.ts keeps importing it under this name
   FlagDoc,
   FlagEvaluation,
   FlagUpdate,
@@ -20,38 +22,32 @@ import type {
  * The component's function references, as exposed on the host via
  * `components.flags`.
  */
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- interface vs type alias is part of the published .d.ts; changing it waits for the next major
 export interface FlagsComponent {
   mutations: {
+    archive: FunctionReference<"mutation", "internal", { key: string }, null>;
+    clearOverride: FunctionReference<
+      "mutation",
+      "internal",
+      { key: string; subjectRef: string },
+      null
+    >;
     define: FunctionReference<
       "mutation",
       "internal",
       {
-        key: string;
-        value: VariantValue;
         description?: string;
-        variants?: Variant[];
-        rules?: Rule[];
+        key: string;
         rollout?: Rollout;
+        rules?: Rule[];
+        value: VariantValue;
+        variants?: Variant[];
       },
       string
     >;
-    update: FunctionReference<
-      "mutation",
-      "internal",
-      {
-        key: string;
-        value?: VariantValue;
-        description?: string;
-        variants?: Variant[];
-        rules?: Rule[];
-        rollout?: Rollout;
-      },
-      null
-    >;
-    enable: FunctionReference<"mutation", "internal", { key: string }, null>;
     disable: FunctionReference<"mutation", "internal", { key: string }, null>;
+    enable: FunctionReference<"mutation", "internal", { key: string }, null>;
     remove: FunctionReference<"mutation", "internal", { key: string }, null>;
-    archive: FunctionReference<"mutation", "internal", { key: string }, null>;
     restore: FunctionReference<"mutation", "internal", { key: string }, null>;
     setOverride: FunctionReference<
       "mutation",
@@ -59,39 +55,60 @@ export interface FlagsComponent {
       { key: string; subjectRef: string; value: VariantValue },
       null
     >;
-    clearOverride: FunctionReference<
+    update: FunctionReference<
       "mutation",
       "internal",
-      { key: string; subjectRef: string },
+      {
+        description?: string;
+        key: string;
+        rollout?: Rollout;
+        rules?: Rule[];
+        value?: VariantValue;
+        variants?: Variant[];
+      },
       null
     >;
   };
   queries: {
-    get: FunctionReference<"query", "internal", { key: string }, FlagDoc | null>;
-    list: FunctionReference<"query", "internal", Record<string, never>, FlagDoc[]>;
-    evaluate: FunctionReference<
-      "query",
-      "internal",
-      { key: string; context?: EvalContext; default?: VariantValue },
-      FlagEvaluation
-    >;
     all: FunctionReference<
       "query",
       "internal",
       { context?: EvalContext },
       Record<string, FlagEvaluation>
     >;
+    evaluate: FunctionReference<
+      "query",
+      "internal",
+      { context?: EvalContext; default?: VariantValue; key: string },
+      FlagEvaluation
+    >;
+    get: FunctionReference<
+      "query",
+      "internal",
+      { key: string },
+      FlagDoc | null
+    >;
+    list: FunctionReference<
+      "query",
+      "internal",
+      Record<string, never>,
+      FlagDoc[]
+    >;
   };
 }
 
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- interface vs type alias is part of the published .d.ts; changing it waits for the next major
 interface RunQueryCtx {
+  // eslint-disable-next-line @typescript-eslint/naming-convention -- type parameter name is emitted into the published .d.ts
   runQuery<Q extends FunctionReference<"query", "internal">>(
     reference: Q,
     args: FunctionArgs<Q>,
   ): Promise<FunctionReturnType<Q>>;
 }
 
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- interface vs type alias is part of the published .d.ts; changing it waits for the next major
 interface RunMutationCtx {
+  // eslint-disable-next-line @typescript-eslint/naming-convention -- type parameter name is emitted into the published .d.ts
   runMutation<M extends FunctionReference<"mutation", "internal">>(
     reference: M,
     args: FunctionArgs<M>,
@@ -155,6 +172,7 @@ export class Flags {
   }
 
   /** Force a flag's value for one subject. Throws `FLAG_NOT_FOUND`. */
+  // eslint-disable-next-line max-params -- published positional signature; an options object waits for the next major
   setOverride(
     ctx: RunMutationCtx,
     key: string,
@@ -190,6 +208,7 @@ export class Flags {
     return ctx.runQuery(this.component.queries.list, {});
   }
 
+  // eslint-disable-next-line write-good-comments/write-good-comments -- this TSDoc ships in the published .d.ts, which this change keeps identical
   /** Evaluate a flag, returning its value and the reason it was served. */
   evaluate(
     ctx: RunQueryCtx,
@@ -197,48 +216,60 @@ export class Flags {
     options?: EvalOptions,
   ): Promise<FlagEvaluation> {
     return ctx.runQuery(this.component.queries.evaluate, {
+      ...(options?.context === undefined ? {} : { context: options.context }),
+      ...(options?.default === undefined ? {} : { default: options.default }),
       key,
-      context: options?.context,
-      default: options?.default,
     });
   }
 
+  // eslint-disable-next-line write-good-comments/write-good-comments -- this TSDoc ships in the published .d.ts, which this change keeps identical
   /** Evaluate a flag and return just its value. */
   async variant(
     ctx: RunQueryCtx,
     key: string,
     options?: EvalOptions,
   ): Promise<VariantValue> {
-    return (await this.evaluate(ctx, key, options)).value;
+    const evaluation = await this.evaluate(ctx, key, options);
+    return evaluation.value;
   }
 
+  // eslint-disable-next-line write-good-comments/write-good-comments -- this TSDoc ships in the published .d.ts, which this change keeps identical
   /** Evaluate a boolean flag and return whether it is on (value `=== true`). */
   async isEnabled(
     ctx: RunQueryCtx,
     key: string,
     context?: EvalContext,
   ): Promise<boolean> {
-    return (await this.evaluate(ctx, key, { context })).value === true;
+    const evaluation = await this.evaluate(
+      ctx,
+      key,
+      context === undefined ? {} : { context },
+    );
+    return evaluation.value === true;
   }
 
+  // eslint-disable-next-line write-good-comments/write-good-comments -- this TSDoc ships in the published .d.ts, which this change keeps identical
   /** Evaluate every flag against optional context — the reactive bootstrap. */
   all(
     ctx: RunQueryCtx,
     context?: EvalContext,
   ): Promise<Record<string, FlagEvaluation>> {
-    return ctx.runQuery(this.component.queries.all, { context });
+    return ctx.runQuery(
+      this.component.queries.all,
+      context === undefined ? {} : { context },
+    );
   }
 }
 
-export type {
-  EvalContext,
-  EvalOptions,
-  FlagDefinition,
-  FlagDoc,
-  FlagEvaluation,
-  FlagUpdate,
-  Rollout,
-  Rule,
-  Variant,
-  VariantValue,
-};
+export {
+  type EvalContext,
+  type EvalOptions,
+  type FlagDefinition,
+  type FlagDoc,
+  type FlagEvaluation,
+  type FlagUpdate,
+  type Rollout,
+  type Rule,
+  type Variant,
+  type VariantValue,
+} from "./types.js";

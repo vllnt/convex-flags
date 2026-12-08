@@ -124,7 +124,7 @@ Use `pnpm build:codegen` (or `npx convex dev --once`) to regenerate the checked-
 ## Key Conventions
 
 - All Convex functions use explicit `args` validators and `returns` types.
-- Mutations live in `mutations.ts`, queries in `queries.ts` (enforced by `@vllnt/eslint-config/convex`).
+- Mutations live in `mutations.ts`, queries in `queries.ts` (enforced by `convexNode` from `@vllnt/eslint-config/convex-node`).
 - Sandboxed `flags` + `overrides` tables only — the component never reads host or sibling tables.
 - A flag is keyed by an opaque, host-chosen string. The host owns auth and gates the management
   methods (`define`, `update`, `enable`, `disable`, `archive`, `restore`, `remove`, `setOverride`,
@@ -160,3 +160,12 @@ keywords. It also type-checks every README `ts`/`tsx` example and the `docs/API.
 | License | `README.md` License section, `llms.txt` License link label |
 | Convex peer range | `llms.txt` summary + `docs/API.md` Compatibility + `README.md` Compatibility |
 | `package.json` description | `README.md` intro sentence and `llms.txt` `>` summary (identical text) |
+
+## Foundation
+
+This package follows @vllnt/typescript and @vllnt/eslint-config strictly. Never
+turn off a tsconfig flag, add a local rule override or ignore, or use an inline
+eslint config to get green. A disable comment is for one line, names the rule
+and gives a reason (`// eslint-disable-next-line <rule> -- <why>`). If a rule is
+wrong, fix it in @vllnt/eslint-config. `pnpm lint` and `pnpm typecheck` pass
+with zero warnings.

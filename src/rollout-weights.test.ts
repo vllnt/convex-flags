@@ -1,9 +1,13 @@
 import { describe, expect, test } from "vitest";
+
 import { hashString, pickSplit } from "./shared.js";
 
-const SUBJECTS = Array.from({ length: 1000 }, (_, i) => `s${i}`);
+const SUBJECTS = Array.from({ length: 1000 }, (_, index) => `s${index}`);
 
-function share(flagKey: string, splits: Parameters<typeof pickSplit>[2]): Map<unknown, number> {
+function share(
+  flagKey: string,
+  splits: Parameters<typeof pickSplit>[2],
+): Map<unknown, number> {
   const counts = new Map<unknown, number>();
   for (const subject of SUBJECTS) {
     const value = pickSplit(flagKey, subject, splits);
@@ -30,7 +34,11 @@ describe("rollout weights", () => {
       { value: "a", weight: 0.5 },
       { value: "b", weight: 0.5 },
     ];
-    const values = new Set(Array.from({ length: 30 }, (_, i) => pickSplit("frac", `u${i}`, half)));
+    const values = new Set(
+      Array.from({ length: 30 }, (_, index) =>
+        pickSplit("frac", `u${index}`, half),
+      ),
+    );
     expect(values).toEqual(new Set(["a", "b"]));
   });
 
@@ -68,7 +76,9 @@ describe("rollout weights", () => {
     ];
     for (const subject of ["u1", "u2", "u3", "alice", "bob"]) {
       expect(
-        [tail, head, headWithDecimal, tailWithDecimal].map((splits) => pickSplit("inf", subject, splits)),
+        [tail, head, headWithDecimal, tailWithDecimal].map((splits) =>
+          pickSplit("inf", subject, splits),
+        ),
       ).toEqual(["b", "a", "a", "b"]);
     }
   });
@@ -85,17 +95,20 @@ describe("rollout weights", () => {
       { value: "blue", weight: 7 },
     ];
     const pinned = {
+      alice: ["B", "blue"],
+      bob: ["B", "blue"],
       u1: ["A", "blue"],
       u2: ["B", "green"],
       u3: ["B", "green"],
       u4: ["A", "blue"],
       u5: ["A", "red"],
       u6: ["B", "blue"],
-      alice: ["B", "blue"],
-      bob: ["B", "blue"],
     };
     for (const [subject, expected] of Object.entries(pinned)) {
-      expect([pickSplit("exp", subject, even), pickSplit("color", subject, skewed)]).toEqual(expected);
+      expect([
+        pickSplit("exp", subject, even),
+        pickSplit("color", subject, skewed),
+      ]).toEqual(expected);
     }
   });
   test("whole-number weights summing above 2^32 serve every split in proportion", () => {
@@ -124,7 +137,9 @@ describe("rollout weights", () => {
       ];
       for (const subject of SUBJECTS.slice(0, 50)) {
         const point = hashString(`ppm:${subject}`) % (2 * weight);
-        expect(pickSplit("ppm", subject, splits)).toBe(point < weight ? "A" : "B");
+        expect(pickSplit("ppm", subject, splits)).toBe(
+          point < weight ? "A" : "B",
+        );
       }
     },
   );

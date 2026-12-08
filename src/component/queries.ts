@@ -1,16 +1,23 @@
 import { v } from "convex/values";
-import { query } from "./_generated/server.js";
-import type { Doc } from "./_generated/dataModel.js";
-import type { QueryCtx } from "./_generated/server.js";
-import { evalContext, evaluation, flagDoc, variantValue } from "./validators.js";
+
 import {
   EVAL_REASON,
+  type EvalContext,
   evaluateFlag,
+  type FlagEvaluation,
   isStaleOverride,
   withStatus,
-  type EvalContext,
-  type FlagEvaluation,
 } from "../shared.js";
+
+import type { Doc } from "./_generated/dataModel.js";
+import type { QueryCtx } from "./_generated/server.js";
+import { query } from "./_generated/server.js";
+import {
+  evalContext,
+  evaluation,
+  flagDocument,
+  variantValue,
+} from "./validators.js";
 
 /** Resolve a single flag: a per-subject override wins, otherwise the engine. */
 async function resolve(
@@ -27,7 +34,7 @@ async function resolve(
       )
       .unique();
     if (override !== null && !isStaleOverride(override, flag)) {
-      return { value: override.value, reason: EVAL_REASON.override };
+      return { reason: EVAL_REASON.override, value: override.value };
     }
   }
   return evaluateFlag(flag.key, flag, context);
@@ -36,7 +43,6 @@ async function resolve(
 /** Fetch a single flag definition by key. */
 export const get = query({
   args: { key: v.string() },
-  returns: v.union(v.null(), flagDoc),
   handler: async (ctx, args) => {
     const flag = await ctx.db
       .query("flags")
@@ -44,52 +50,53 @@ export const get = query({
       .unique();
     return flag === null ? null : withStatus(flag);
   },
+  returns: v.union(v.null(), flagDocument),
 });
 
 /** List every flag definition. */
 export const list = query({
   args: {},
-  returns: v.array(flagDoc),
   handler: async (ctx) => {
-    return (await ctx.db.query("flags").collect()).map(withStatus);
+    const flags = await ctx.db.query("flags").collect();
+    return flags.map(withStatus);
   },
+  returns: v.array(flagDocument),
 });
 
 /**
- * Evaluate one flag against optional context. Resolution order: per-subject
+ * Resolve one flag against optional context. Resolution order: per-subject
  * override → archived → targeting rules → fallthrough rollout → flag value. An
  * unknown key serves the caller `default` (reason `default`) or `false`
  * (reason `unknown`).
  */
 export const evaluate = query({
   args: {
-    key: v.string(),
     context: v.optional(evalContext),
     default: v.optional(variantValue),
+    key: v.string(),
   },
-  returns: evaluation,
   handler: async (ctx, args): Promise<FlagEvaluation> => {
     const flag = await ctx.db
       .query("flags")
       .withIndex("by_key", (q) => q.eq("key", args.key))
       .unique();
     if (flag === null) {
-      return args.default !== undefined
-        ? { value: args.default, reason: EVAL_REASON.default }
-        : { value: false, reason: EVAL_REASON.unknown };
+      return args.default === undefined
+        ? { reason: EVAL_REASON.unknown, value: false }
+        : { reason: EVAL_REASON.default, value: args.default };
     }
     return await resolve(ctx, flag, args.context ?? {});
   },
+  returns: evaluation,
 });
 
 /**
- * Evaluate every flag at once against optional context — the bootstrap payload
+ * Resolve every flag at once against optional context — the bootstrap payload
  * for a reactive client. Per-subject overrides for the context's `subjectRef`
  * are applied (loaded in a single query, never inside the loop).
  */
 export const all = query({
   args: { context: v.optional(evalContext) },
-  returns: v.record(v.string(), evaluation),
   handler: async (ctx, args) => {
     const context = args.context ?? {};
     const flags = await ctx.db.query("flags").collect();
@@ -111,9 +118,10 @@ export const all = query({
       const override = overridesByKey.get(flag.key);
       result[flag.key] =
         override !== undefined && !isStaleOverride(override, flag)
-          ? { value: override.value, reason: EVAL_REASON.override }
+          ? { reason: EVAL_REASON.override, value: override.value }
           : evaluateFlag(flag.key, flag, context);
     }
     return result;
   },
+  returns: v.record(v.string(), evaluation),
 });

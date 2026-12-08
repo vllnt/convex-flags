@@ -35,18 +35,21 @@ export const split = v.object({ value: variantValue, weight: v.number() });
 
 /** A deterministic weighted distribution across variant values. */
 export const rollout = v.object({
-  splits: v.array(split),
   by: v.optional(v.string()),
+  splits: v.array(split),
 });
 
 /** A declared variant (metadata for tooling / labels). */
-export const variant = v.object({ value: variantValue, label: v.optional(v.string()) });
+export const variant = v.object({
+  label: v.optional(v.string()),
+  value: variantValue,
+});
 
 /** A targeting rule: all conditions AND; first matching rule (in order) wins. */
 export const rule = v.object({
   conditions: v.array(condition),
-  value: v.optional(variantValue),
   rollout: v.optional(rollout),
+  value: v.optional(variantValue),
 });
 
 /** Lifecycle status of a flag. */
@@ -57,39 +60,39 @@ export const flagStatus = v.union(v.literal("active"), v.literal("archived"));
  * Shared between the schema and the query return validators.
  */
 export const flagFields = {
-  key: v.string(),
+  createdAt: v.number(),
   description: v.optional(v.string()),
+  key: v.string(),
+  rollout: v.optional(rollout),
+  rules: v.optional(v.array(rule)),
+  status: v.optional(flagStatus),
+  updatedAt: v.number(),
   value: variantValue,
   variants: v.optional(v.array(variant)),
-  rules: v.optional(v.array(rule)),
-  rollout: v.optional(rollout),
-  status: v.optional(flagStatus),
-  createdAt: v.number(),
-  updatedAt: v.number(),
 };
 
 /** Public shape of a flag document returned by queries. `status` is materialized
- * (a legacy row's absent status reads as active), so it is required here even
+ * (a legacy row's absent status reads as active), so this shape requires it even
  * though the stored column is optional. */
-export const flagDoc = v.object({
-  _id: v.id("flags"),
+export const flagDocument = v.object({
   _creationTime: v.number(),
+  _id: v.id("flags"),
   ...flagFields,
   status: flagStatus,
 });
 
 /** Column validators for a stored per-subject override. */
 export const overrideFields = {
+  createdAt: v.number(),
   key: v.string(),
   subjectRef: v.string(),
   value: variantValue,
-  createdAt: v.number(),
 };
 
 /** Host-supplied, per-evaluation context. */
 export const evalContext = v.object({
-  subjectRef: v.optional(v.string()),
   attributes: v.optional(v.record(v.string(), attributeValue)),
+  subjectRef: v.optional(v.string()),
 });
 
 /** Stable evaluation reason codes (kept in sync with `EVAL_REASON` in shared.ts). */
@@ -104,4 +107,4 @@ export const evalReason = v.union(
 );
 
 /** Result of evaluating one flag: the value plus a reason code. */
-export const evaluation = v.object({ value: variantValue, reason: evalReason });
+export const evaluation = v.object({ reason: evalReason, value: variantValue });

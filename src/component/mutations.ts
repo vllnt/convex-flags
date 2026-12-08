@@ -1,15 +1,20 @@
-import { ConvexError, v, type Infer } from "convex/values";
+import { ConvexError, type Infer, v } from "convex/values";
+
+import { isStaleOverride } from "../shared.js";
+
 import { internal } from "./_generated/api.js";
-import { internalMutation, mutation } from "./_generated/server.js";
 import type { Doc } from "./_generated/dataModel.js";
 import type { MutationCtx } from "./_generated/server.js";
+import { internalMutation, mutation } from "./_generated/server.js";
 import { rollout, rule, variant, variantValue } from "./validators.js";
-import { isStaleOverride } from "../shared.js";
 
 type Rollout = Infer<typeof rollout>;
 type Rule = Infer<typeof rule>;
 
-async function findByKey(ctx: MutationCtx, key: string): Promise<Doc<"flags"> | null> {
+async function findByKey(
+  ctx: MutationCtx,
+  key: string,
+): Promise<Doc<"flags"> | null> {
   return await ctx.db
     .query("flags")
     .withIndex("by_key", (q) => q.eq("key", key))
@@ -45,7 +50,7 @@ function assertValidKey(key: string): void {
   if (key.startsWith("$")) {
     invalidArgument("key must not start with '$'");
   }
-  if (!/^[\x20-\x7e]*$/.test(key)) {
+  if (!/^[\u0020-\u007E]*$/.test(key)) {
     invalidArgument("key must contain only printable ASCII characters");
   }
 }
@@ -53,7 +58,7 @@ function assertValidKey(key: string): void {
 /** Reject rollout weights that cannot bucket: NaN, infinite, or negative. Zero
  * is allowed (it excludes a split). */
 function assertRollouts(
-  rollouts: Array<Rollout | undefined>,
+  rollouts: (Rollout | undefined)[],
   rules: Rule[] | undefined,
 ): void {
   const all = [...rollouts, ...(rules ?? []).map((r) => r.rollout)];
@@ -68,7 +73,10 @@ function assertRollouts(
 
 function sameValue(a: unknown, b: unknown): boolean {
   if (Array.isArray(a) && Array.isArray(b)) {
-    return a.length === b.length && a.every((item, i) => sameValue(item, b[i]));
+    return (
+      a.length === b.length &&
+      a.every((item, index) => sameValue(item, b[index]))
+    );
   }
   if (isRecord(a) && isRecord(b)) {
     const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
@@ -81,15 +89,29 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-const FLAG_FIELDS = ["value", "description", "variants", "rules", "rollout"] as const;
+const FLAG_FIELDS = [
+  "value",
+  "description",
+  "variants",
+  "rules",
+  "rollout",
+] as const;
 
+type FlagField = (typeof FLAG_FIELDS)[number];
+
+/**
+ * The patch that moves `flag` to `fields`, compared on `names`: by default the
+ * fields present in `fields`. A name whose value is absent from `fields` is
+ * patched to `undefined`, which clears the stored field.
+ */
 function changedFields(
   flag: Doc<"flags">,
-  fields: Partial<Pick<Doc<"flags">, "value" | "description" | "variants" | "rules" | "rollout">>,
+  fields: Partial<Pick<Doc<"flags">, FlagField>>,
+  names: readonly FlagField[] = FLAG_FIELDS.filter((name) => name in fields),
 ): Partial<Doc<"flags">> {
   const patch: Partial<Doc<"flags">> = {};
-  for (const name of FLAG_FIELDS) {
-    if (name in fields && !sameValue(flag[name], fields[name])) {
+  for (const name of names) {
+    if (!sameValue(flag[name], fields[name])) {
       Object.assign(patch, { [name]: fields[name] });
     }
   }
@@ -118,63 +140,54 @@ function flagNotFound(): never {
  */
 export const define = mutation({
   args: {
-    key: v.string(),
-    value: variantValue,
     description: v.optional(v.string()),
-    variants: v.optional(v.array(variant)),
-    rules: v.optional(v.array(rule)),
+    key: v.string(),
     rollout: v.optional(rollout),
+    rules: v.optional(v.array(rule)),
+    value: variantValue,
+    variants: v.optional(v.array(variant)),
   },
-  returns: v.id("flags"),
   handler: async (ctx, args) => {
     assertNonEmpty({ key: args.key });
     assertValidKey(args.key);
     assertRollouts([args.rollout], args.rules);
-    const now = Date.now();
-    const existing = await findByKey(ctx, args.key);
+    const { key, ...definition } = args;
+    const existing = await findByKey(ctx, key);
     if (existing !== null) {
+      // Compare every definition field, so a redefinition clears the omitted ones.
       await patchIfChanged(
         ctx,
         existing,
-        changedFields(existing, {
-          value: args.value,
-          description: args.description,
-          variants: args.variants,
-          rules: args.rules,
-          rollout: args.rollout,
-        }),
+        changedFields(existing, definition, FLAG_FIELDS),
       );
       return existing._id;
     }
+    const now = Date.now();
     return await ctx.db.insert("flags", {
-      key: args.key,
-      value: args.value,
-      description: args.description,
-      variants: args.variants,
-      rules: args.rules,
-      rollout: args.rollout,
-      status: "active",
+      ...definition,
       createdAt: now,
+      key,
+      status: "active",
       updatedAt: now,
     });
   },
+  returns: v.id("flags"),
 });
 
 /**
- * Partially update a flag: patch ONLY the fields supplied (the opposite of
+ * Partially update a flag: patch the supplied fields alone (the opposite of
  * `define`, which fully replaces). Omitted fields are left untouched, so
  * re-sending one field never wipes rules/rollout/variants.
  */
 export const update = mutation({
   args: {
-    key: v.string(),
-    value: v.optional(variantValue),
     description: v.optional(v.string()),
-    variants: v.optional(v.array(variant)),
-    rules: v.optional(v.array(rule)),
+    key: v.string(),
     rollout: v.optional(rollout),
+    rules: v.optional(v.array(rule)),
+    value: v.optional(variantValue),
+    variants: v.optional(v.array(variant)),
   },
-  returns: v.null(),
   handler: async (ctx, args) => {
     assertNonEmpty({ key: args.key });
     assertRollouts([args.rollout], args.rules);
@@ -191,9 +204,14 @@ export const update = mutation({
     await patchIfChanged(ctx, flag, changedFields(flag, fields));
     return null;
   },
+  returns: v.null(),
 });
 
-async function setValue(ctx: MutationCtx, key: string, value: boolean): Promise<void> {
+async function setValue(
+  ctx: MutationCtx,
+  key: string,
+  value: boolean,
+): Promise<void> {
   assertNonEmpty({ key });
   const flag = await findByKey(ctx, key);
   if (flag === null) {
@@ -205,21 +223,21 @@ async function setValue(ctx: MutationCtx, key: string, value: boolean): Promise<
 /** Turn a boolean flag on (set its value to `true`). */
 export const enable = mutation({
   args: { key: v.string() },
-  returns: v.null(),
   handler: async (ctx, args) => {
     await setValue(ctx, args.key, true);
     return null;
   },
+  returns: v.null(),
 });
 
 /** Turn a boolean flag off (set its value to `false`). */
 export const disable = mutation({
   args: { key: v.string() },
-  returns: v.null(),
   handler: async (ctx, args) => {
     await setValue(ctx, args.key, false);
     return null;
   },
+  returns: v.null(),
 });
 
 async function setStatus(
@@ -241,21 +259,21 @@ async function setStatus(
  * the flag's base value with reason `disabled`. */
 export const archive = mutation({
   args: { key: v.string() },
-  returns: v.null(),
   handler: async (ctx, args) => {
     await setStatus(ctx, args.key, "archived");
     return null;
   },
+  returns: v.null(),
 });
 
 /** Restore an archived flag to active. */
 export const restore = mutation({
   args: { key: v.string() },
-  returns: v.null(),
   handler: async (ctx, args) => {
     await setStatus(ctx, args.key, "active");
     return null;
   },
+  returns: v.null(),
 });
 
 /** Most overrides read per transaction, well inside Convex's per-function
@@ -279,7 +297,7 @@ const OVERRIDE_PAGE_BYTES = 4 * 1024 * 1024;
 async function deleteOverridesPage(
   ctx: MutationCtx,
   key: string,
-  cursor: string | null,
+  cursor: null | string,
 ): Promise<void> {
   const flag = await findByKey(ctx, key);
   const page = await ctx.db
@@ -287,8 +305,8 @@ async function deleteOverridesPage(
     .withIndex("by_key_subject", (q) => q.eq("key", key))
     .paginate({
       cursor,
-      numItems: OVERRIDE_BATCH,
       maximumBytesRead: OVERRIDE_PAGE_BYTES,
+      numItems: OVERRIDE_BATCH,
     });
   for (const override of page.page) {
     if (isStaleOverride(override, flag)) {
@@ -297,20 +315,20 @@ async function deleteOverridesPage(
   }
   if (!page.isDone) {
     await ctx.scheduler.runAfter(0, internal.mutations.removeOverrides, {
-      key,
       cursor: page.continueCursor,
+      key,
     });
   }
 }
 
 /** Follow-up to `remove`: deletes the next page of a removed flag's overrides. */
 export const removeOverrides = internalMutation({
-  args: { key: v.string(), cursor: v.string() },
-  returns: v.null(),
+  args: { cursor: v.string(), key: v.string() },
   handler: async (ctx, args) => {
     await deleteOverridesPage(ctx, args.key, args.cursor);
     return null;
   },
+  returns: v.null(),
 });
 
 /** Permanently delete a flag and any per-subject overrides it owns. An empty
@@ -321,7 +339,6 @@ export const removeOverrides = internalMutation({
  * a flag with any number of overrides, of any size, can be removed. */
 export const remove = mutation({
   args: { key: v.string() },
-  returns: v.null(),
   handler: async (ctx, args) => {
     const flag = await findByKey(ctx, args.key);
     if (flag === null) {
@@ -331,12 +348,12 @@ export const remove = mutation({
     await deleteOverridesPage(ctx, args.key, null);
     return null;
   },
+  returns: v.null(),
 });
 
 /** Force a flag's value for one subject. The flag must exist. */
 export const setOverride = mutation({
   args: { key: v.string(), subjectRef: v.string(), value: variantValue },
-  returns: v.null(),
   handler: async (ctx, args) => {
     assertNonEmpty({ key: args.key, subjectRef: args.subjectRef });
     const flag = await findByKey(ctx, args.key);
@@ -359,20 +376,20 @@ export const setOverride = mutation({
         await ctx.db.delete("overrides", existing._id);
       }
       await ctx.db.insert("overrides", {
+        createdAt: Date.now(),
         key: args.key,
         subjectRef: args.subjectRef,
         value: args.value,
-        createdAt: Date.now(),
       });
     }
     return null;
   },
+  returns: v.null(),
 });
 
 /** Clear a subject's override for a flag. No-op if none exists. */
 export const clearOverride = mutation({
   args: { key: v.string(), subjectRef: v.string() },
-  returns: v.null(),
   handler: async (ctx, args) => {
     assertNonEmpty({ key: args.key, subjectRef: args.subjectRef });
     const existing = await ctx.db
@@ -386,4 +403,5 @@ export const clearOverride = mutation({
     }
     return null;
   },
+  returns: v.null(),
 });
